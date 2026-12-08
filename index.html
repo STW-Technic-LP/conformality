@@ -49,6 +49,7 @@ main div:has(>table){overflow-x:auto}
 // ---- VERSION: increase with every revision (also update the user guide's "applies to") ----
 // 1.11.0 Records shows just "Audit log" when trade compliance is off. Suppliers: Import and Export (CSV) and exception filters. Every page opens with a line saying what is expected.
 //        Every dialog has an X in its corner. Regulatory data: the "Where to update each one" section is gone; Load list is a button on the table row.
+// 1.22.1 Suppliers: the row's ... menu holds only Edit (click the name to open the supplier). Requests show the date and time they were sent (supplier page and Open document requests).
 // 1.22.0 Upload a CMRT on a supplier's behalf (Suppliers > supplier page > Upload CMRT) when it arrived by email or another way. It is saved as an internal upload; the Audit log and the document
 //        say it was uploaded by a named internal user, not by the supplier. No database change.
 // 1.21.3 Audit log: the five card numbers come from one database call (audit_stats, part 16) instead of five scans; the list does no counting; the integrity check runs last.
@@ -113,7 +114,7 @@ main div:has(>table){overflow-x:auto}
 //        government-contract flags (FAR Part 12 / TAA / BAA), shipment-check levels (Trade > Rules), order file download.
 //        Fixed: date-only values no longer show a day early in US time zones.
 // 1.0.0  First versioned release. Added the user guide link.
-const APP_VERSION = '1.22.0';
+const APP_VERSION = '1.22.1';
 // ---- CONFIG: paste your Supabase project values -------------------------------
 const CFG = {
   url: 'https://lkufvkqwkzsdfzempnos.supabase.co',                    // https://xxxx.supabase.co
@@ -123,6 +124,7 @@ const CFG = {
 // -------------------------------------------------------------------------------
 const $ = (s) => document.querySelector(s);
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const fmtDT = (d) => d ? new Date(d).toLocaleString(undefined, { year: 'numeric', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }) : '-';
 const fmt = (d) => d ? new Date(/^\d{4}-\d{2}-\d{2}$/.test(d) ? d + 'T12:00:00' : d).toLocaleDateString(undefined,{year:'numeric',month:'short',day:'numeric'}) : '-';
 const toast = (m) => { const t=$('#toast'); t.textContent=m; t.classList.remove('hidden'); clearTimeout(toast.h); toast.h=setTimeout(()=>t.classList.add('hidden'),3500); };
 let sb, user, profile, view = 'today';
@@ -825,7 +827,7 @@ async function renderSupplier() {
     sb.from('v_party_status').select('*').eq('party_id', id).maybeSingle(),
     sb.from('party_contacts').select('*').eq('party_id', id).eq('is_active', true).order('created_at', { ascending: false }),
     sb.from('documents').select('id,title,doc_type,status,issued_on,valid_until,created_at,file_name,storage_path,source').eq('party_id', id).order('created_at', { ascending: false }),
-    sb.from('requests').select('id,subject,status,due_on,last_reminder_on').eq('party_id', id).order('created_at', { ascending: false }),
+    sb.from('requests').select('id,subject,status,due_on,last_reminder_on,created_at').eq('party_id', id).order('created_at', { ascending: false }),
     sb.from('cmrt_declarations').select('id,document_id,reporting_year,declaration_scope,is_complete,completeness_notes,archived_at,archive_reason,document:documents(status),smelters:cmrt_smelters(check_status,disposition)').eq('party_id', id).order('parsed_at', { ascending: false }),
     sb.from('skus').select('id,sku,description,status').eq('supplier_id', id).order('sku'),
     sb.from('ownership_submissions').select('id').eq('party_id', id).eq('status', 'pending_review')]);
@@ -850,7 +852,7 @@ async function renderSupplier() {
   const card = (t, inner) => `<div class="rounded-xl bg-white border border-slate-200"><div class="px-4 py-3 border-b border-slate-200 font-semibold">${t}</div>${inner}</div>`;
   const none = (t) => `<p class="p-5 text-sm text-slate-500">${t}</p>`;
   const docRow = (d) => { const [t, tone] = DOC_STATUS[d.status] || [d.status, 'gray']; return `<div class="px-4 py-3 flex flex-wrap items-center gap-3 border-t border-slate-100 first:border-t-0"><div class="flex-1 min-w-[12rem]"><div class="font-medium">${esc(d.title)}</div><div class="text-xs text-slate-500">${esc(d.doc_type)} · ${d.source === 'internal' ? 'uploaded internally' : 'received'} ${fmt(d.created_at)}${d.valid_until ? ' · valid until ' + fmt(d.valid_until) : ''}</div></div>${badge(t, tone)}${isCmrt(d) ? btn('View', 'viewDoc', { id: d.id }, 'ghost') : ''}${btn('Open file', 'file', { path: d.storage_path }, 'ghost')}${d.status === 'received' ? btn('Accept', 'doc', { id: d.id, s: 'accepted' }) + btn('Accept with gaps', 'doc', { id: d.id, s: 'accepted_with_gaps' }, 'ghost') + btn('Reject', 'doc', { id: d.id, s: 'rejected' }, 'danger') : ''}</div>`; };
-  const reqRow = (r) => `<div class="px-4 py-3 flex flex-wrap items-center gap-3 border-t border-slate-100 first:border-t-0"><div class="flex-1 min-w-[12rem]"><div class="font-medium">${esc(r.subject)}</div><div class="text-xs text-slate-500">due ${fmt(r.due_on)} · last reminder ${fmt(r.last_reminder_on)}</div></div>${r.status === 'received' ? badge('Received', 'green') : r.status === 'closed' ? badge('Closed', 'gray') : r.due_on && r.due_on < today ? badge('Overdue', 'red') : badge(r.status === 'reminded' ? 'Reminded' : 'Sent', 'amber')}${['sent', 'reminded'].includes(r.status) ? btn('Remind', 'remind', { id: r.id }, 'ghost') : ''}${r.status !== 'closed' ? btn('Close', 'closeReq', { id: r.id }) : ''}</div>`;
+  const reqRow = (r) => `<div class="px-4 py-3 flex flex-wrap items-center gap-3 border-t border-slate-100 first:border-t-0"><div class="flex-1 min-w-[12rem]"><div class="font-medium">${esc(r.subject)}</div><div class="text-xs text-slate-500">sent ${fmtDT(r.created_at)} · due ${fmt(r.due_on)} · last reminder ${fmt(r.last_reminder_on)}</div></div>${r.status === 'received' ? badge('Received', 'green') : r.status === 'closed' ? badge('Closed', 'gray') : r.due_on && r.due_on < today ? badge('Overdue', 'red') : badge(r.status === 'reminded' ? 'Reminded' : 'Sent', 'amber')}${['sent', 'reminded'].includes(r.status) ? btn('Remind', 'remind', { id: r.id }, 'ghost') : ''}${r.status !== 'closed' ? btn('Close', 'closeReq', { id: r.id }) : ''}</div>`;
   let body = '';
   if (supTab === 'overview') {
     const ctc = c.contacts[0];
@@ -1055,14 +1057,14 @@ async function importSkus(file) {
 
 async function renderRequests() {
   loading();
-  const { data, error } = await sb.from('requests').select('id,subject,status,due_on,last_reminder_on,party:parties(name),contact:party_contacts(name,email)').in('status', ['sent', 'reminded', 'received']).order('due_on', { nullsFirst: false });
+  const { data, error } = await sb.from('requests').select('id,subject,status,due_on,last_reminder_on,created_at,party:parties(name),contact:party_contacts(name,email)').in('status', ['sent', 'reminded', 'received']).order('due_on', { nullsFirst: false });
   if (error) return fail(error);
   const today = new Date().toISOString().slice(0, 10);
   const st = (r) => r.status === 'received' ? badge('Received', 'green') : r.due_on && r.due_on < today ? badge('Overdue', 'red') : badge(r.status === 'reminded' ? 'Reminded' : 'Sent', 'amber');
   shell(`<h2 class="text-lg font-semibold mb-3">Open document requests</h2>
-  <div class="rounded-xl bg-white border border-slate-200 overflow-x-auto"><table class="w-full text-sm"><thead class="text-left text-slate-500 border-b border-slate-200"><tr><th class="p-3">Request</th><th class="p-3">Status</th><th class="p-3">Due</th><th class="p-3">Last reminder</th><th class="p-3"></th></tr></thead>
-  <tbody class="divide-y divide-slate-100">${data.map((r) => `<tr><td class="p-3"><div class="font-medium">${esc(r.subject)}</div><div class="text-xs text-slate-400">${esc(r.party?.name)} · ${esc(r.contact?.name || 'no contact')}</div></td><td class="p-3">${st(r)}</td><td class="p-3">${fmt(r.due_on)}</td><td class="p-3">${fmt(r.last_reminder_on)}</td>
-  <td class="p-3 text-right whitespace-nowrap">${r.status !== 'received' ? btn('Remind', 'remind', { id: r.id }, 'ghost') + ' ' : ''}${btn('Close', 'closeReq', { id: r.id })}</td></tr>`).join('') || '<tr><td colspan="5" class="p-8 text-center text-slate-500">No open requests.</td></tr>'}</tbody></table></div>`);
+  <div class="rounded-xl bg-white border border-slate-200 overflow-x-auto"><table class="w-full text-sm"><thead class="text-left text-slate-500 border-b border-slate-200"><tr><th class="p-3">Request</th><th class="p-3">Status</th><th class="p-3">Sent</th><th class="p-3">Due</th><th class="p-3">Last reminder</th><th class="p-3"></th></tr></thead>
+  <tbody class="divide-y divide-slate-100">${data.map((r) => `<tr><td class="p-3"><div class="font-medium">${esc(r.subject)}</div><div class="text-xs text-slate-400">${esc(r.party?.name)} · ${esc(r.contact?.name || 'no contact')}</div></td><td class="p-3">${st(r)}</td><td class="p-3 whitespace-nowrap">${fmtDT(r.created_at)}</td><td class="p-3">${fmt(r.due_on)}</td><td class="p-3">${fmt(r.last_reminder_on)}</td>
+  <td class="p-3 text-right whitespace-nowrap">${r.status !== 'received' ? btn('Remind', 'remind', { id: r.id }, 'ghost') + ' ' : ''}${btn('Close', 'closeReq', { id: r.id })}</td></tr>`).join('') || '<tr><td colspan="6" class="p-8 text-center text-slate-500">No open requests.</td></tr>'}</tbody></table></div>`);
 }
 
 // ---- conflict minerals ----------------------------------------------------------
@@ -2548,7 +2550,7 @@ const actions = {
   openSupplier: ({ id }) => { supId = id; supTab = 'overview'; view = 'supplier'; route(); },
   supTab: ({ v }) => { supTab = v; renderSupplier(); },
   supMore: () => popMenu('supmore', '#supMoreBtn', `<button data-a="supGo" data-x="supExport" role="menuitem" class="flex w-full items-center gap-2 px-4 py-2.5 text-left text-sm hover:bg-slate-100 rounded-t-xl">${ico('download')}Export suppliers (CSV)</button>${FEAT.screening ? `<button data-a="supGo" data-x="screenAllBtn" role="menuitem" class="flex w-full items-center gap-2 px-4 py-2.5 text-left text-sm hover:bg-slate-100 rounded-b-xl">${ico('shield')}Screen all parties</button>` : ''}`, 224),
-  supRowMenu: ({ id }) => popMenu('suprow' + id, `[data-a="supRowMenu"][data-id="${id}"]`, `<button data-a="supGo" data-x="openSupplier" data-id="${esc(id)}" role="menuitem" class="flex w-full items-center gap-2 px-4 py-2.5 text-left text-sm hover:bg-slate-100 rounded-t-xl">${ico('eye')}Open supplier</button><button data-a="supGo" data-x="editSupplier" data-id="${esc(id)}" role="menuitem" class="flex w-full items-center gap-2 px-4 py-2.5 text-left text-sm hover:bg-slate-100 rounded-b-xl">${ico('pencil')}Edit</button>`, 192),
+  supRowMenu: ({ id }) => popMenu('suprow' + id, `[data-a="supRowMenu"][data-id="${id}"]`, `<button data-a="supGo" data-x="editSupplier" data-id="${esc(id)}" role="menuitem" class="flex w-full items-center gap-2 px-4 py-2.5 text-left text-sm hover:bg-slate-100 rounded-xl">${ico('pencil')}Edit</button>`, 192),
   supGo: ({ x, id }) => { closeNavMenu(); if (['openSupplier', 'editSupplier', 'supImport', 'supExport', 'screenAllBtn'].includes(x)) actions[x]({ id }); },
   govCard: ({ k }) => { const on = k ? govF.st.size === 1 && govF.st.has(k) : false; govF.st.clear(); if (k && !on) govF.st.add(k); govMs = null; paintGov(); },
   govMsOpen: ({ g }) => { govMs = govMs === g ? null : g; paintGov(); },
