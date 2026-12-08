@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="version" content="1.23.0">
+<meta name="version" content="1.23.1">
 <title>Conformality User Guide</title>
 <link rel="icon" href="./favicon.svg" type="image/svg+xml">
 <link rel="icon" href="./favicon.ico" sizes="48x48">
@@ -81,7 +81,7 @@
 
 <main>
 <h1>Conformality User Guide</h1>
-<p style="color:var(--muted);font-size:.9rem;margin:0 0 12px">Guide version 1.23.0 · Updated 8 Dec 2026 · Applies to app version 1.23.0 (shown next to the name in the app's top bar) · <a href="./index.html" style="color:inherit">Open the app</a></p>
+<p style="color:var(--muted);font-size:.9rem;margin:0 0 12px">Guide version 1.23.1 · Updated 8 Dec 2026 · Applies to app version 1.23.1 (shown next to the name in the app's top bar) · <a href="./index.html" style="color:inherit">Open the app</a></p>
 <p class="lead">Conformality is our in-house tool for proving that we know who our suppliers and customers are, what we sell, and where it goes. It collects evidence, flags problems, records who decided what, and keeps the history so it can be shown to an auditor or customer.</p>
 
 <div class="warn"><b>Important.</b> This tool organizes work and records decisions. It does not give legal advice and it does not decide whether an export licence is required. When a result is unclear, or a match is confirmed, involve your compliance lead or legal counsel.</div>
@@ -274,7 +274,8 @@
 <ul>
   <li>Suppliers that do not need a CMRT stay in the list. With no CMRT on file they show <b>Not required</b> in the CMRT column and are not counted as missing, in the Dashboard percentage or in the Dashboard to-do list. If one sends a CMRT anyway, you can still upload, read and review it as usual.</li>
   <li>Every supplier that existed before this feature was set to Manufacturer, so nothing changed until you reclassify. A supplier with no type is treated as a manufacturer.</li>
-  <li>A <b>group</b> is a name you choose (for example <i>STW</i> or <i>Topcon</i>). Suppliers with the same group name are shown together under a heading on the Suppliers list. It is cosmetic: nothing is merged and each supplier keeps its own records. Type a new name or pick an existing one in the Group box under Edit. The <b>Groups: on/off</b> button above the table (it appears once a group exists) switches the grouped view on or off, and the Group filter shows only the groups you tick. Your Groups choice is remembered for you.</li>
+  <li>A <b>group</b> is a name you choose (for example <i>STW</i> or <i>Topcon</i>). Suppliers with the same group name are shown together under a heading on the Suppliers list. It is cosmetic: nothing is merged and each supplier keeps its own records. Type a new name or pick an existing one in the Group box under Edit. The <b>Groups: on/off</b> button above the table (it appears once a group exists) switches the grouped view on or off, and the Group filter shows only the groups you tick.</li>
+  <li><b>Collapsing groups.</b> Each group heading shows how many suppliers it holds and adds up their open issues (for example "3 open issues: 1 missing CMRT, 2 not screened"), or "No open issues". Click a heading to collapse or expand that group; a collapsed group still shows its heading and total, so you can scan the list at a glance. <b>Collapse all</b> / <b>Expand all</b> sits beside the Groups button. The totals follow your filters. Rows per page counts only the rows you can see. Your Groups, collapsed groups and rows per page choices are remembered for you.</li>
   <li>The CSV import and export have two extra columns, <code>type</code> (manufacturer, distributor or internal) and <code>group</code>. Leave <code>type</code> blank on a new supplier to make it a manufacturer.</li>
 </ul>
 
@@ -653,6 +654,7 @@ MLN-1234,EAR,7A994,9031.80.8085,US,supplier_stated,Per supplier classification l
 <h2 id="versions">Version history</h2>
 <table>
   <tr><th style="width:14%">Version</th><th style="width:16%">Date</th><th>Change</th></tr>
+  <tr><td>1.23.1</td><td>8 Dec 2026</td><td>Applies to app 1.23.1. Supplier groups can be collapsed and expanded (one group, or Collapse all / Expand all). Each group heading adds up the open issues of its suppliers. Remembered per person. No database change.</td></tr>
   <tr><td>1.23.0</td><td>8 Dec 2026</td><td>Applies to app 1.23.0 and database part 17 (run it first). <b>Live updates:</b> screens refresh by themselves when colleagues change data. <b>Rows per page</b> (10, 25, 50, All) on Suppliers, remembered per person. <b>Supplier groups</b> (shown together, nothing merged) and <b>supplier types</b> (Manufacturer, Distributor, Internal); a CMRT is only required from manufacturers. CSV import and export gain type and group columns.</td></tr>
   <tr><td>1.22.1</td><td>8 Dec 2026</td><td>Applies to app 1.22.1 and portal 1.1.2. The Suppliers row menu holds only Edit (click the name to open a supplier). Requests show the date and time they were sent. The supplier portal no longer shows the ownership section. No database change.</td></tr>
   <tr><td>1.22.0</td><td>8 Dec 2026</td><td>Applies to app 1.22.0. New <b>Upload CMRT</b> button on the supplier page for a form that arrived by email or another way. It is recorded as uploaded by the signed-in internal user, not the supplier, in the document and the Audit log, and can close an open request. No database change.</td></tr>
@@ -709,7 +711,7 @@ MLN-1234,EAR,7A994,9031.80.8085,US,supplier_stated,Per supplier classification l
   <tr><td>1.1.0</td><td>22 Oct 2026</td><td>Adds end user statements (online signing or upload), the order file (checklist, licence determination, government-contract flags, download), shipment-check levels and the Rules tab (renamed from Destinations), new document types, and database part 10. Documents the starting assumptions.</td></tr>
   <tr><td>1.0.0</td><td>16 Oct 2026</td><td>First versioned release. Covers the app through the trade compliance and screening speed updates (database parts 1–9). The app, portal and this guide are versioned separately; each increases with every revision.</td></tr>
 </table>
-<p style="color:var(--muted);font-size:.9rem;margin-top:24px">Conformality user guide v1.23.0</p>
+<p style="color:var(--muted);font-size:.9rem;margin-top:24px">Conformality user guide v1.23.1</p>
 </main>
 </div>
 </body>
