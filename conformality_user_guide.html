@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="version" content="1.22.1">
+<meta name="version" content="1.23.0">
 <title>Conformality User Guide</title>
 <link rel="icon" href="./favicon.svg" type="image/svg+xml">
 <link rel="icon" href="./favicon.ico" sizes="48x48">
@@ -81,7 +81,7 @@
 
 <main>
 <h1>Conformality User Guide</h1>
-<p style="color:var(--muted);font-size:.9rem;margin:0 0 12px">Guide version 1.22.1 · Updated 8 Dec 2026 · Applies to app version 1.22.1 (shown next to the name in the app's top bar) · <a href="./index.html" style="color:inherit">Open the app</a></p>
+<p style="color:var(--muted);font-size:.9rem;margin:0 0 12px">Guide version 1.23.0 · Updated 8 Dec 2026 · Applies to app version 1.23.0 (shown next to the name in the app's top bar) · <a href="./index.html" style="color:inherit">Open the app</a></p>
 <p class="lead">Conformality is our in-house tool for proving that we know who our suppliers and customers are, what we sell, and where it goes. It collects evidence, flags problems, records who decided what, and keeps the history so it can be shown to an auditor or customer.</p>
 
 <div class="warn"><b>Important.</b> This tool organizes work and records decisions. It does not give legal advice and it does not decide whether an export licence is required. When a result is unclear, or a match is confirmed, involve your compliance lead or legal counsel.</div>
@@ -115,6 +115,8 @@
 
 <h3>Putting the app on your home screen or desktop</h3>
 <p style="color:var(--muted);font-size:.9rem;margin:0 0 4px">The app has its own icon (a shield with a check mark). <b>iPhone:</b> open the app in Safari, tap Share, then <i>Add to Home Screen</i>. <b>Android:</b> in Chrome open the menu and choose <i>Install app</i> or <i>Add to Home screen</i>. <b>Windows or Mac:</b> in Chrome or Edge click the install icon at the right of the address bar. The supplier portal shows the same icon in browser tabs. All icon files must be uploaded next to <code>index.html</code>.</p>
+<h3>Live updates</h3>
+<p>When a colleague changes something (a supplier, a request, a document, a decision), your screen refreshes by itself within a few seconds, so you do not need to reload. A small dot beside the User guide link shows it is working: <span class="b g">green</span> means connected, gray means it is not (then reload the page; if it stays gray, ask your administrator to run database part 17). The app waits while a pop-up or menu is open or you are typing, and refreshes afterwards, so it never changes things under your hands. The Audit log and Regulatory data are not refreshed automatically.</p>
 <h3>Getting around</h3>
 <p style="color:var(--muted);font-size:.9rem;margin:0 0 4px">On a laptop or desktop the app uses the full screen width: the top bar and table headings stay in view as you scroll, the Dashboard shows its cards in a row above the list, and an order file shows the order on the left and its checklist on the right. On a tablet or phone it stacks into one column, the menu scrolls sideways, and the Dashboard's Priority buttons become a drop-down list.</p>
 <h3>Finding your way around</h3>
@@ -181,7 +183,7 @@
   <li><b>Title and Last updated.</b> The date and time the page was loaded. Click it to reload the numbers.</li>
   <li><b>Four cards.</b>
     <ul>
-      <li><b>Compliance</b> (ring and percentage): the share of active suppliers that are compliant, meaning an accepted, unexpired conflict minerals form (CMRT) and no flagged smelters. For example "2 of 28 suppliers compliant" is 7%. Hover over the <b>i</b> for the definition.</li>
+      <li><b>Compliance</b> (ring and percentage): the share of active suppliers that must provide a CMRT (manufacturers) and are compliant, meaning an accepted, unexpired conflict minerals form (CMRT) and no flagged smelters. Distributors and internal suppliers are not counted. For example "2 of 28 suppliers compliant" is 7%. Hover over the <b>i</b> for the definition.</li>
       <li><b>Missing CMRT:</b> suppliers with no current form on file.</li>
       <li><b>Smelter reviews:</b> suppliers with flagged smelters to decide, or a form that has been uploaded but not yet read.</li>
       <li><b>Open requests:</b> document requests still waiting for a supplier.</li>
@@ -245,6 +247,7 @@
 <table>
   <tr><th style="width:24%">Column</th><th>Meaning</th></tr>
   <tr><td>Supplier</td><td>The name (click it to open the supplier's page), then country, active products (when Trade compliance is on) and the contact. Click the heading to sort A to Z or Z to A.</td></tr>
+  <tr><td>Type</td><td>Manufacturer, Distributor or Internal (see <a href="#suptypes">Supplier types and groups</a>).</td></tr>
   <tr><td>Compliance status</td><td><span class="b r">Action needed</span>: the conflict minerals form is missing, expired, waiting for review or accepted with gaps, smelters are flagged, or a screening match is open. <span class="b a">In progress</span>: the only things left are an open request or a supplier not screened yet. <span class="b g">Compliant</span>: nothing is open.</td></tr>
   <tr><td>Open issues</td><td>How many issues the supplier has.</td></tr>
   <tr><td>Issue types</td><td>One tag per issue: Missing CMRT, CMRT expired, CMRT to review, Accepted with gaps, Smelter review, Screening match, Open request, Not screened.</td></tr>
@@ -256,8 +259,23 @@
   <li><span class="btn">+ Add supplier</span> creates a supplier.</li>
   <li><span class="btn">Import suppliers</span> adds or updates many suppliers from a CSV file. A preview shows how many are new, how many will be updated and which rows are skipped (and why) before anything is saved. The <b>...</b> button at the top right holds <span class="btn">Export suppliers (CSV)</span>, which downloads all suppliers with their first active contact in the same columns so you can edit the file and import it back, and <span class="btn">Screen all parties</span> (when screening is on).</li>
   <li><b>Cards</b> across the top: <b>Total suppliers</b>, <b>Compliant</b> (with its share of all suppliers), <b>Missing CMRT</b> (with its share), <b>Smelter reviews</b> and <b>Open requests</b>. Click a card to show only those suppliers; click it again to show everyone. The Compliant percentage can differ from the Dashboard's, because here a supplier with an open screening match is not compliant.</li>
-  <li><b>Filters, one row:</b> <b>Search</b>, <b>Compliance status</b>, <b>Issue type</b> and <b>CMRT year</b> (the reporting years found in the suppliers' declarations). Each drop-down is a checklist, so you can tick <b>several</b> choices at once (a supplier shows if it matches any of them); every choice has an icon and a count, the list stays open while you tick, <b>Clear selection</b> resets that one, and clicking elsewhere closes it. <b>Clear filters</b> resets everything. The list shows 10 suppliers a page; use the page buttons under the table.</li>
-  <li>The <b>next action button</b> on each row does the most useful next thing (see the table above). Click the supplier's name to open its page. The <b>...</b> button on a row offers <span class="btn">Edit</span>, which fixes a name, country, address or notes, and holds the supplier's single contact (name, email, optional phone and job title). A supplier can only be asked for documents once it has a contact. Inside it, <b>Deactivate</b> hides a supplier you no longer use (nothing is deleted, and it stops being re-screened), and an admin can <b>Merge into another...</b>.</li>
+  <li><b>Filters, one row:</b> <b>Search</b>, <b>Compliance status</b>, <b>Issue type</b>, <b>CMRT year</b> (the reporting years found in the suppliers' declarations), <b>Type</b> and <b>Group</b> (the Group filter only appears once a group exists). Each drop-down is a checklist, so you can tick <b>several</b> choices at once (a supplier shows if it matches any of them); every choice has an icon and a count, the list stays open while you tick, <b>Clear selection</b> resets that one, and clicking elsewhere closes it. <b>Clear filters</b> resets everything. Under the table, <b>Rows per page</b> lets you show 10, 25, 50 or All suppliers. Your choice is remembered for you (it follows you to another computer once database part 17 is installed). Use the page buttons when there is more than one page.</li>
+  <li>The <b>next action button</b> on each row does the most useful next thing (see the table above). Click the supplier's name to open its page. The <b>...</b> button on a row offers <span class="btn">Edit</span>, which fixes a name, country, address or notes, sets the <b>supplier type</b> and <b>group</b>, and holds the supplier's single contact (name, email, optional phone and job title). A supplier can only be asked for documents once it has a contact. Inside it, <b>Deactivate</b> hides a supplier you no longer use (nothing is deleted, and it stops being re-screened), and an admin can <b>Merge into another...</b>.</li>
+</ul>
+
+<h3 id="suptypes">Supplier types and groups</h3>
+<p>Not every supplier makes a product that contains conflict minerals, so each supplier has a <b>type</b>. Set it when you add the supplier, or later under <span class="btn">Edit</span>.</p>
+<table>
+  <tr><th style="width:22%">Type</th><th>Meaning</th><th style="width:30%">CMRT</th></tr>
+  <tr><td><b>Manufacturer</b></td><td>Makes the product we buy or resell.</td><td>Required. Missing or expired CMRTs raise issues and Dashboard items.</td></tr>
+  <tr><td><b>Distributor</b></td><td>Resells products made by someone else.</td><td>Not required.</td></tr>
+  <tr><td><b>Internal</b></td><td>Supplies to STW Technic only: tools, compilers, debuggers, diagnostic equipment, services.</td><td>Not required.</td></tr>
+</table>
+<ul>
+  <li>Suppliers that do not need a CMRT stay in the list. With no CMRT on file they show <b>Not required</b> in the CMRT column and are not counted as missing, in the Dashboard percentage or in the Dashboard to-do list. If one sends a CMRT anyway, you can still upload, read and review it as usual.</li>
+  <li>Every supplier that existed before this feature was set to Manufacturer, so nothing changed until you reclassify. A supplier with no type is treated as a manufacturer.</li>
+  <li>A <b>group</b> is a name you choose (for example <i>STW</i> or <i>Topcon</i>). Suppliers with the same group name are shown together under a heading on the Suppliers list. It is cosmetic: nothing is merged and each supplier keeps its own records. Type a new name or pick an existing one in the Group box under Edit. The <b>Groups: on/off</b> button above the table (it appears once a group exists) switches the grouped view on or off, and the Group filter shows only the groups you tick. Your Groups choice is remembered for you.</li>
+  <li>The CSV import and export have two extra columns, <code>type</code> (manufacturer, distributor or internal) and <code>group</code>. Leave <code>type</code> blank on a new supplier to make it a manufacturer.</li>
 </ul>
 
 <h3>Fixing a duplicate or misnamed supplier</h3>
@@ -528,7 +546,7 @@ MLN-1234,EAR,7A994,9031.80.8085,US,supplier_stated,Per supplier classification l
   <tr><td>A3</td><td>Domestic orders (destination United States) skip the licence determination and end user statement checks.</td></tr>
   <tr><td>A4</td><td>Default levels per check, below.</td></tr>
   <tr><td>A5</td><td>Records are kept five years from the later of the order date and ship date (the date of the last re-export or end of the transaction if known). Confirm the starting point under 15 CFR 762.6 with counsel.</td></tr>
-  <tr><td>A6</td><td>The Dashboard's Compliance percentage counts a supplier as compliant only when its latest CMRT is <i>accepted</i> (not "accepted with gaps"), has not expired, and has no open flagged smelters. Confirm this definition with your compliance lead.</td></tr>
+  <tr><td>A6</td><td>The Dashboard's Compliance percentage counts only suppliers that must provide a CMRT (manufacturers), and counts one as compliant only when its latest CMRT is <i>accepted</i> (not "accepted with gaps"), has not expired, and has no open flagged smelters. Confirm this definition with your compliance lead.</td></tr>
 </table>
 <table>
   <tr><th style="width:34%">Check</th><th style="width:14%">Default</th><th>Why</th></tr>
@@ -589,7 +607,7 @@ MLN-1234,EAR,7A994,9031.80.8085,US,supplier_stated,Per supplier classification l
   <li><b>Roles.</b> Users have a role on their profile. Admins can approve ITAR classifications, release ITAR orders, and edit the Rules tab (shipment-check levels, end user statement wording and destinations). Other users can read and perform the routine work. Role names are shown in the person-icon menu at the top right.</li>
   <li><b>Settings</b> (stored in the database) include screening match thresholds, how many days before the list is "out of date" (14), re-screening interval (30 days), and customs retention years (5). Change these with your compliance lead, not casually.</li>
   <li><b>Protected data.</b> Screening lists, audit entries and approved classifications are write-protected. They can only change through the app's built-in actions, which is why the history can be trusted.</li>
-  <li><b>Setup.</b> The database is built by running the numbered SQL files (parts 1 through 16; part 10 adds end user statements and the order file, part 11 data currency and the expiry alerts, part 14 the feature flags, part 15 admin access for Configuration, part 16 audit log indexes) in order in the Supabase SQL editor. Each is safe to re-run. The app is a single <code>index.html</code> plus a supplier <code>portal.html</code>, with connection keys in the <code>CFG</code> block at the top of each. Keep your own keys when replacing a file with a newer version. The Dashboard also reads the <code>v_supplier_status</code> and <code>v_open_work</code> views.</li>
+  <li><b>Setup.</b> The database is built by running the numbered SQL files (parts 1 through 17; part 10 adds end user statements and the order file, part 11 data currency and the expiry alerts, part 14 the feature flags, part 15 admin access for Configuration, part 16 audit log indexes, part 17 supplier type and group, per-person settings and live updates) in order in the Supabase SQL editor. Each is safe to re-run. The app is a single <code>index.html</code> plus a supplier <code>portal.html</code>, with connection keys in the <code>CFG</code> block at the top of each. Keep your own keys when replacing a file with a newer version. The Dashboard also reads the <code>v_supplier_status</code> and <code>v_open_work</code> views.</li>
   <li><b>Not yet built.</b> Automatic emailing of requests, scheduled nightly list loading, a customer-facing report page, and the ability to create new user logins from inside the app (new people are still added in Supabase; see User Management).</li>
 </ul>
 
@@ -635,6 +653,7 @@ MLN-1234,EAR,7A994,9031.80.8085,US,supplier_stated,Per supplier classification l
 <h2 id="versions">Version history</h2>
 <table>
   <tr><th style="width:14%">Version</th><th style="width:16%">Date</th><th>Change</th></tr>
+  <tr><td>1.23.0</td><td>8 Dec 2026</td><td>Applies to app 1.23.0 and database part 17 (run it first). <b>Live updates:</b> screens refresh by themselves when colleagues change data. <b>Rows per page</b> (10, 25, 50, All) on Suppliers, remembered per person. <b>Supplier groups</b> (shown together, nothing merged) and <b>supplier types</b> (Manufacturer, Distributor, Internal); a CMRT is only required from manufacturers. CSV import and export gain type and group columns.</td></tr>
   <tr><td>1.22.1</td><td>8 Dec 2026</td><td>Applies to app 1.22.1 and portal 1.1.2. The Suppliers row menu holds only Edit (click the name to open a supplier). Requests show the date and time they were sent. The supplier portal no longer shows the ownership section. No database change.</td></tr>
   <tr><td>1.22.0</td><td>8 Dec 2026</td><td>Applies to app 1.22.0. New <b>Upload CMRT</b> button on the supplier page for a form that arrived by email or another way. It is recorded as uploaded by the signed-in internal user, not the supplier, in the document and the Audit log, and can close an open request. No database change.</td></tr>
   <tr><td>1.21.3</td><td>12 Nov 2026</td><td>Applies to app 1.21.3 and database part 16 (re-run it). Audit log: the card numbers come from a single database call and the list no longer counts rows, so the page opens much faster.</td></tr>
@@ -690,7 +709,7 @@ MLN-1234,EAR,7A994,9031.80.8085,US,supplier_stated,Per supplier classification l
   <tr><td>1.1.0</td><td>22 Oct 2026</td><td>Adds end user statements (online signing or upload), the order file (checklist, licence determination, government-contract flags, download), shipment-check levels and the Rules tab (renamed from Destinations), new document types, and database part 10. Documents the starting assumptions.</td></tr>
   <tr><td>1.0.0</td><td>16 Oct 2026</td><td>First versioned release. Covers the app through the trade compliance and screening speed updates (database parts 1–9). The app, portal and this guide are versioned separately; each increases with every revision.</td></tr>
 </table>
-<p style="color:var(--muted);font-size:.9rem;margin-top:24px">Conformality user guide v1.22.1</p>
+<p style="color:var(--muted);font-size:.9rem;margin-top:24px">Conformality user guide v1.23.0</p>
 </main>
 </div>
 </body>
