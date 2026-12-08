@@ -49,6 +49,8 @@ main div:has(>table){overflow-x:auto}
 // ---- VERSION: increase with every revision (also update the user guide's "applies to") ----
 // 1.11.0 Records shows just "Audit log" when trade compliance is off. Suppliers: Import and Export (CSV) and exception filters. Every page opens with a line saying what is expected.
 //        Every dialog has an X in its corner. Regulatory data: the "Where to update each one" section is gone; Load list is a button on the table row.
+// 1.22.0 Upload a CMRT on a supplier's behalf (Suppliers > supplier page > Upload CMRT) when it arrived by email or another way. It is saved as an internal upload; the Audit log and the document
+//        say it was uploaded by a named internal user, not by the supplier. No database change.
 // 1.21.3 Audit log: the five card numbers come from one database call (audit_stats, part 16) instead of five scans; the list does no counting; the integrity check runs last.
 // 1.21.2 Audit log: counts are estimated for large result sets, and the cards and integrity check load after the table (avoids statement timeouts). New database part 16 adds indexes on audit_log.
 // 1.21.1 Audit log: 50 events a page, loaded one page at a time from the database, with First / Previous / page numbers / ... / last / Next / Last buttons; filters, search, sort and card counts run in the database.
@@ -111,7 +113,7 @@ main div:has(>table){overflow-x:auto}
 //        government-contract flags (FAR Part 12 / TAA / BAA), shipment-check levels (Trade > Rules), order file download.
 //        Fixed: date-only values no longer show a day early in US time zones.
 // 1.0.0  First versioned release. Added the user guide link.
-const APP_VERSION = '1.21.3';
+const APP_VERSION = '1.22.0';
 // ---- CONFIG: paste your Supabase project values -------------------------------
 const CFG = {
   url: 'https://lkufvkqwkzsdfzempnos.supabase.co',                    // https://xxxx.supabase.co
@@ -796,6 +798,7 @@ async function screeningPanel(partyId, ps) {
 let supId = null, supTab = 'overview';
 const SUP_TABS = [['overview', 'Overview', 'eye'], ['docs', 'Documents & requests', 'filetext'], ['smelters', 'Smelters', 'gem'], ['screening', 'Screening', 'shield'], ['products', 'Products (SKUs)', 'tag'], ['contacts', 'Contacts', 'user'], ['history', 'History', 'clock']];
 const daysUntil = (d) => d ? Math.round((new Date(d + 'T12:00:00') - new Date(todayStr() + 'T12:00:00')) / 864e5) : null;
+const DOC_SOURCE = { internal: 'Uploaded by an internal user', supplier_portal: 'Supplier portal', supplier_email: 'Supplier email', customer: 'Customer', public_source: 'Public source', other: 'Other' };
 const DOC_STATUS = { received: ['Waiting for review', 'amber'], accepted: ['Accepted', 'green'], accepted_with_gaps: ['Accepted with gaps', 'amber'], rejected: ['Rejected', 'red'] };
 function supNext(c) {
   const { st, ps, contacts, docs, reqs, decls } = c, id = supId, name = c.party.name;
@@ -821,7 +824,7 @@ async function renderSupplier() {
     sb.from('v_supplier_status').select('*').eq('party_id', id).maybeSingle(),
     sb.from('v_party_status').select('*').eq('party_id', id).maybeSingle(),
     sb.from('party_contacts').select('*').eq('party_id', id).eq('is_active', true).order('created_at', { ascending: false }),
-    sb.from('documents').select('id,title,doc_type,status,issued_on,valid_until,created_at,file_name,storage_path').eq('party_id', id).order('created_at', { ascending: false }),
+    sb.from('documents').select('id,title,doc_type,status,issued_on,valid_until,created_at,file_name,storage_path,source').eq('party_id', id).order('created_at', { ascending: false }),
     sb.from('requests').select('id,subject,status,due_on,last_reminder_on').eq('party_id', id).order('created_at', { ascending: false }),
     sb.from('cmrt_declarations').select('id,document_id,reporting_year,declaration_scope,is_complete,completeness_notes,archived_at,archive_reason,document:documents(status),smelters:cmrt_smelters(check_status,disposition)').eq('party_id', id).order('parsed_at', { ascending: false }),
     sb.from('skus').select('id,sku,description,status').eq('supplier_id', id).order('sku'),
@@ -846,7 +849,7 @@ async function renderSupplier() {
   const tabs = SUP_TABS.filter(([k]) => (FEAT.screening || k !== 'screening') && (FEAT.trade || k !== 'products')).map(([k, l, ic]) => { const scrN = (c.ps ? (c.ps.open_hits || 0) + (c.ps.confirmed_hits || 0) : 0) + c.own.length; const n = k === 'screening' && scrN ? ` ${badge(String(scrN), 'red')}` : k === 'smelters' && flagged ? ` ${badge(String(flagged), 'red')}` : k === 'docs' && c.docs.some((d) => d.status === 'received') ? ` ${badge(String(c.docs.filter((d) => d.status === 'received').length), 'amber')}` : ''; return `<button data-a="supTab" data-v="${k}" class="inline-flex items-center gap-1.5 px-3 py-2 text-sm font-medium border-b-2 -mb-px ${supTab === k ? 'border-slate-900 text-slate-900' : 'border-transparent text-slate-600 hover:text-slate-900'}">${ico(ic)}${l}${n}</button>`; }).join('');
   const card = (t, inner) => `<div class="rounded-xl bg-white border border-slate-200"><div class="px-4 py-3 border-b border-slate-200 font-semibold">${t}</div>${inner}</div>`;
   const none = (t) => `<p class="p-5 text-sm text-slate-500">${t}</p>`;
-  const docRow = (d) => { const [t, tone] = DOC_STATUS[d.status] || [d.status, 'gray']; return `<div class="px-4 py-3 flex flex-wrap items-center gap-3 border-t border-slate-100 first:border-t-0"><div class="flex-1 min-w-[12rem]"><div class="font-medium">${esc(d.title)}</div><div class="text-xs text-slate-500">${esc(d.doc_type)} · received ${fmt(d.created_at)}${d.valid_until ? ' · valid until ' + fmt(d.valid_until) : ''}</div></div>${badge(t, tone)}${isCmrt(d) ? btn('View', 'viewDoc', { id: d.id }, 'ghost') : ''}${btn('Open file', 'file', { path: d.storage_path }, 'ghost')}${d.status === 'received' ? btn('Accept', 'doc', { id: d.id, s: 'accepted' }) + btn('Accept with gaps', 'doc', { id: d.id, s: 'accepted_with_gaps' }, 'ghost') + btn('Reject', 'doc', { id: d.id, s: 'rejected' }, 'danger') : ''}</div>`; };
+  const docRow = (d) => { const [t, tone] = DOC_STATUS[d.status] || [d.status, 'gray']; return `<div class="px-4 py-3 flex flex-wrap items-center gap-3 border-t border-slate-100 first:border-t-0"><div class="flex-1 min-w-[12rem]"><div class="font-medium">${esc(d.title)}</div><div class="text-xs text-slate-500">${esc(d.doc_type)} · ${d.source === 'internal' ? 'uploaded internally' : 'received'} ${fmt(d.created_at)}${d.valid_until ? ' · valid until ' + fmt(d.valid_until) : ''}</div></div>${badge(t, tone)}${isCmrt(d) ? btn('View', 'viewDoc', { id: d.id }, 'ghost') : ''}${btn('Open file', 'file', { path: d.storage_path }, 'ghost')}${d.status === 'received' ? btn('Accept', 'doc', { id: d.id, s: 'accepted' }) + btn('Accept with gaps', 'doc', { id: d.id, s: 'accepted_with_gaps' }, 'ghost') + btn('Reject', 'doc', { id: d.id, s: 'rejected' }, 'danger') : ''}</div>`; };
   const reqRow = (r) => `<div class="px-4 py-3 flex flex-wrap items-center gap-3 border-t border-slate-100 first:border-t-0"><div class="flex-1 min-w-[12rem]"><div class="font-medium">${esc(r.subject)}</div><div class="text-xs text-slate-500">due ${fmt(r.due_on)} · last reminder ${fmt(r.last_reminder_on)}</div></div>${r.status === 'received' ? badge('Received', 'green') : r.status === 'closed' ? badge('Closed', 'gray') : r.due_on && r.due_on < today ? badge('Overdue', 'red') : badge(r.status === 'reminded' ? 'Reminded' : 'Sent', 'amber')}${['sent', 'reminded'].includes(r.status) ? btn('Remind', 'remind', { id: r.id }, 'ghost') : ''}${r.status !== 'closed' ? btn('Close', 'closeReq', { id: r.id }) : ''}</div>`;
   let body = '';
   if (supTab === 'overview') {
@@ -871,7 +874,7 @@ async function renderSupplier() {
   }
   shell(`<div class="text-xs text-slate-500 mb-2">${btn('Suppliers', 'nav', { v: 'suppliers' }, 'ghost').replace('px-3 py-1.5', 'px-2 py-0.5')}</div>
     <div class="flex flex-wrap items-center gap-3"><h1 class="text-2xl font-semibold">${esc(name)}</h1>${next.tone === 'green' ? badge('In good standing', 'green') : badge('Action needed', next.tone === 'red' ? 'red' : 'amber')}${c.party.is_active === false ? badge('Inactive', 'gray') : ''}<span class="text-sm text-slate-500">${esc(c.party.country || '')} · ${c.skus.filter((k) => k.status === 'active').length} active products</span>
-      <div class="ml-auto flex flex-wrap gap-2">${btn('Edit', 'editSupplier', { id }, 'ghost')}${btn('Request documents', 'reqDocs', { id, name })}</div></div>
+      <div class="ml-auto flex flex-wrap gap-2">${btn('Edit', 'editSupplier', { id }, 'ghost')}${btn('Upload CMRT', 'uploadCmrt', { id, name }, 'ghost')}${btn('Request documents', 'reqDocs', { id, name })}</div></div>
     <p class="mt-3 text-sm text-slate-500">Everything about this supplier. Expected: a contact on file, a current conflict minerals form with no flagged smelters, no overdue requests${FEAT.screening ? ' and a clear restricted party screening' : ''}. The Next step box shows what to do first.</p>
     <div class="mt-3 grid gap-3 sm:grid-cols-2 xl:grid-cols-4">${cmrtTile}${smTile}${FEAT.screening ? scrTile : ''}${reqTile}</div>
     ${banner}
@@ -1907,6 +1910,38 @@ function eusUploadModal(id, name, ord) {
     <p id="fErr" class="text-xs text-red-600 mt-2 min-h-4"></p>
     <div class="mt-3 flex justify-end gap-2">${btn('Back', 'eus', { id, name, ord }, 'ghost')}${btn('Save statement', 'eusSave', { id, name, ord })}</div>`);
 }
+// ---- upload a CMRT on a supplier's behalf (internal) ---------------------------------------
+async function uploadCmrtDialog({ id, name }) {
+  const rq = await sb.from('requests').select('id,subject,due_on,status').eq('party_id', id).in('status', ['sent', 'reminded']).order('created_at', { ascending: false });
+  modal(`<h3 class="text-lg font-semibold">Upload a CMRT for ${esc(name)}</h3>
+    <p class="text-sm text-slate-500 mt-1">Use this when the supplier sent the form by email or another way. It is saved as uploaded by you, an internal user, not by the supplier, and the Audit log shows that.</p>
+    <label class="block mt-4 text-sm">CMRT file (Excel)<input id="uFile" type="file" accept=".xlsx,.xls,.xlsm" class="${inp}"></label>
+    <label class="block mt-3 text-sm">Date on the form (optional)<input id="uDate" type="date" class="${inp}"></label>
+    ${(rq.data || []).length ? `<label class="block mt-3 text-sm">Mark this request as received (optional)<select id="uReq" class="${inp}"><option value="">Do not link to a request</option>${rq.data.map((r) => `<option value="${r.id}">${esc(r.subject)}${r.due_on ? ' (due ' + fmt(r.due_on) + ')' : ''}</option>`).join('')}</select></label>` : ''}
+    <label class="block mt-3 text-sm">Note (optional, for example "sent by email on 3 Dec")<input id="uNote" maxlength="300" class="${inp}"></label>
+    <p id="fErr" class="text-xs text-red-600 mt-2 min-h-4"></p>
+    <div class="mt-3 flex justify-end gap-2">${btn('Cancel', 'close', {}, 'ghost')}${btn('Upload', 'saveCmrtUpload', { id, name })}</div>`);
+}
+async function saveCmrtUpload({ id, name }) {
+  const f = $('#uFile').files[0], err = (m) => ($('#fErr').textContent = m);
+  if (!f) return err('Choose the CMRT file.');
+  if (f.size > 50 * 1024 * 1024) return err('Files must be under 50 MB.');
+  if (!f.size) return err('That file is empty.');
+  err('Uploading…');
+  const docId = crypto.randomUUID(), buf = await f.arrayBuffer(), path = `cmrt/${docId}/${f.name.replace(/[^A-Za-z0-9._-]+/g, '_')}`, reqId = $('#uReq')?.value || null, note = $('#uNote').value.trim();
+  const up = await sb.storage.from('compliance-docs').upload(path, f, { upsert: false, contentType: f.type || undefined }); if (up.error) return err(up.error.message);
+  const who = profile?.full_name || user?.email || 'an internal user';
+  const d = await sb.from('documents').insert({ id: docId, doc_type: 'cmrt', title: `CMRT - ${f.name}`, party_id: id, issued_on: $('#uDate').value || null, storage_path: path, file_name: f.name, mime_type: f.type || null, size_bytes: f.size, sha256: await sha256(buf), source: 'internal', status: 'received', notes: `Uploaded by ${who} (internal user) on behalf of the supplier${note ? ' - ' + note : ''}` });
+  if (d.error) return err(d.error.message);
+  if (reqId) {
+    const u = await sb.from('requests').update({ status: 'received', fulfilled_document_id: docId }).eq('id', reqId);
+    if (!u.error) await sb.from('request_events').insert({ request_id: reqId, event_type: 'received', channel: 'other', notes: `CMRT uploaded by ${who} (internal user) on behalf of the supplier` });
+    else toast('The file was saved, but the request could not be marked received: ' + u.error.message);
+  }
+  modal(`<h3 class="text-lg font-semibold">CMRT saved for ${esc(name)}</h3>
+    <p class="text-sm text-slate-600 mt-2">Recorded as uploaded by ${esc(who)}, an internal user. It is waiting for review. Read it now to check its smelters against the RMAP list.</p>
+    <div class="mt-4 flex justify-end gap-2">${btn('Later', 'cmrtUpDone', { id }, 'ghost')}${btn('Read & check smelters', 'cmrtUpRead', { id: docId, party: id })}</div>`);
+}
 async function eusSave({ id, name, ord }) {
   const f = $('#eFile').files[0], signer = $('#eName').value.trim(); if (!f) return ($('#fErr').textContent = 'Choose the signed file.'); if (!signer) return ($('#fErr').textContent = 'Enter who signed it.');
   if (f.size > 50 * 1024 * 1024) return ($('#fErr').textContent = 'Files must be under 50 MB.');
@@ -2029,6 +2064,10 @@ function auditSummary(r) {
   const o = r.old_data || {}, n = r.new_data || {};
   if (r.table_name === 'portal_events') return `${(n.event_type || '').replace(/_/g, ' ')}${n.ip ? ' from ' + n.ip : ''}`;
   if (r.action === 'update') { const ch = Object.keys(n).filter((k) => k !== 'updated_at' && JSON.stringify(o[k]) !== JSON.stringify(n[k])); return ch.slice(0, 5).map((k) => `${k}: ${clip(o[k])} → ${clip(n[k])}`).join('; ') + (ch.length > 5 ? ` (+${ch.length - 5} more)` : ''); }
+  if (r.table_name === 'documents' && r.action === 'insert') {
+    const by = n.source === 'internal' ? 'Uploaded by an internal user' + (r.actor_email ? ' (' + r.actor_email + ')' : '') + ', not by the supplier' : n.source === 'supplier_portal' ? 'Received from the supplier through the portal' : 'Document added';
+    return by + (n.doc_type ? ` · ${n.doc_type}` : '') + (n.file_name ? ` · ${n.file_name}` : '') + (n.status ? ` (status ${n.status})` : '');
+  }
   if (r.action === 'insert') return 'Created' + (n.status ? ` (status ${n.status})` : '');
   return 'Deleted';
 }
@@ -2307,7 +2346,7 @@ const actions = {
       return x.data ? showFindings(x.data.id, id) : processCmrt(id, true);
     }
     const row = (l, v) => `<div class="flex gap-3 py-1.5 border-t border-slate-100 text-sm"><div class="w-32 text-slate-500 shrink-0">${l}</div><div class="min-w-0 break-words">${v}</div></div>`;
-    modal(`<h3 class="text-lg font-semibold">${esc(d.title)}</h3><div class="mt-3">${row('Supplier', esc(d.party?.name || ''))}${row('Type', esc(d.doc_type))}${row('File', esc(d.file_name))}${row('Uploaded', fmt(d.created_at))}${row('Date on document', fmt(d.issued_on))}${row('Valid until', fmt(d.valid_until))}${row('Source', esc((d.source || '').replace('_', ' ')))}${row('Notes', esc(d.notes || ''))}${row('SHA-256', '<span class="font-mono text-xs">' + esc(d.sha256) + '</span>')}</div>
+    modal(`<h3 class="text-lg font-semibold">${esc(d.title)}</h3><div class="mt-3">${row('Supplier', esc(d.party?.name || ''))}${row('Type', esc(d.doc_type))}${row('File', esc(d.file_name))}${row('Uploaded', fmt(d.created_at))}${row('Date on document', fmt(d.issued_on))}${row('Valid until', fmt(d.valid_until))}${row('Source', esc(DOC_SOURCE[d.source] || (d.source || '').replace('_', ' ')))}${row('Notes', esc(d.notes || ''))}${row('SHA-256', '<span class="font-mono text-xs">' + esc(d.sha256) + '</span>')}</div>
       <div class="mt-4 flex flex-wrap justify-end gap-2">${btn('Open file', 'file', { path: d.storage_path }, 'ghost')}${d.status === 'received' ? btn('Reject', 'doc', { id, s: 'rejected' }, 'danger') + btn('Accept with gaps', 'doc', { id, s: 'accepted_with_gaps' }, 'ghost') + btn('Accept', 'doc', { id, s: 'accepted' }) : ''}${btn('Close', 'close', {}, 'ghost')}</div>`);
   },
   findings: ({ id, doc }) => showFindings(id, doc),
@@ -2412,6 +2451,10 @@ const actions = {
   saveParty: ({ id }) => saveParty(id),
   uploadRecord: (d) => uploadRecordModal(d.tx, d.t),
   saveRecord: () => saveRecord(),
+  uploadCmrt: (d) => uploadCmrtDialog(d),
+  saveCmrtUpload: (d) => saveCmrtUpload(d),
+  cmrtUpDone: () => { closeModal(); if (view === 'supplier') route(); },
+  cmrtUpRead: async ({ id }) => { closeModal(); await processCmrt(id, true); if (view === 'supplier') route(); },
   saveRule: async () => {
     const cc = $('#dCc').value.trim().toUpperCase(); if (!/^[A-Z]{2}$/.test(cc)) return ($('#fErr').textContent = 'Enter a 2-letter country code.');
     const r = await sb.from('country_rules').upsert({ country: cc, level: $('#dLv').value, notes: $('#dNote').value.trim() || null }, { onConflict: 'country' });
