@@ -49,6 +49,8 @@ main div:has(>table){overflow-x:auto}
 // ---- VERSION: increase with every revision (also update the user guide's "applies to") ----
 // 1.11.0 Records shows just "Audit log" when trade compliance is off. Suppliers: Import and Export (CSV) and exception filters. Every page opens with a line saying what is expected.
 //        Every dialog has an X in its corner. Regulatory data: the "Where to update each one" section is gone; Load list is a button on the table row.
+// 1.23.0 Live updates: when anyone changes data, open sessions refresh by themselves (a small dot beside the User guide link shows it is connected). Suppliers: rows per page (10, 25, 50, All) remembered per person;
+//        supplier Group (shown together on the list, nothing merged) and supplier Type (Manufacturer, Distributor, Internal); a CMRT is only required from manufacturers. Needs database part 17.
 // 1.22.1 Suppliers: the row's ... menu holds only Edit (click the name to open the supplier). Requests show the date and time they were sent (supplier page and Open document requests).
 // 1.22.0 Upload a CMRT on a supplier's behalf (Suppliers > supplier page > Upload CMRT) when it arrived by email or another way. It is saved as an internal upload; the Audit log and the document
 //        say it was uploaded by a named internal user, not by the supplier. No database change.
@@ -114,7 +116,7 @@ main div:has(>table){overflow-x:auto}
 //        government-contract flags (FAR Part 12 / TAA / BAA), shipment-check levels (Trade > Rules), order file download.
 //        Fixed: date-only values no longer show a day early in US time zones.
 // 1.0.0  First versioned release. Added the user guide link.
-const APP_VERSION = '1.22.1';
+const APP_VERSION = '1.23.0';
 // ---- CONFIG: paste your Supabase project values -------------------------------
 const CFG = {
   url: 'https://lkufvkqwkzsdfzempnos.supabase.co',                    // https://xxxx.supabase.co
@@ -212,6 +214,7 @@ function askNote(title, required) {
 // Feature flags (Configuration > Features) remove the trade or screening items; see buildNav().
 // Configuration (wrench icon) holds only Features, Organization and User Management.
 let FEAT = { trade: true, screening: true };
+const live = { ch: null, timer: null, ok: false, quiet: false, running: false, stale: false, tables: new Set(), lastInput: 0 };
 const NAV_ALL = [
   { id: 'today', label: 'Dashboard', icon: 'dashboard', v: 'today' },
   { id: 'suppliers', label: 'Suppliers', icon: 'building', v: 'suppliers' },
@@ -241,6 +244,21 @@ async function loadFeatures() {
   FEAT = { trade: r.error ? true : on('feature_trade_compliance'), screening: r.error ? true : on('feature_party_screening') };
   if (FEAT.trade) FEAT.screening = true;
   NAV = buildNav();
+}
+// ---- per-person settings (database part 17). Kept on this browser too, so they still work before part 17 is installed. ----
+let userPrefs = {};
+const prefsKey = () => 'conformality.prefs.' + (user?.id || '');
+function applyPrefs() { const n = Number(userPrefs.sup_page_size); if ([10, 25, 50, 0].includes(n)) supPageSize = n; supGrouped = userPrefs.sup_grouped !== false; }
+async function loadPrefs() {
+  let local = {}; try { local = JSON.parse(localStorage.getItem(prefsKey()) || '{}') || {}; } catch (e) { local = {}; }
+  userPrefs = local;
+  try { const r = await sb.from('user_prefs').select('prefs').eq('user_id', user.id).maybeSingle(); if (!r.error && r.data && r.data.prefs) userPrefs = { ...local, ...r.data.prefs }; } catch (e) { /* keep local */ }
+  applyPrefs();
+}
+async function savePref(k, v) {
+  userPrefs = { ...userPrefs, [k]: v };
+  try { localStorage.setItem(prefsKey(), JSON.stringify(userPrefs)); } catch (e) { /* private mode */ }
+  try { const r = await sb.from('user_prefs').upsert({ user_id: user.id, prefs: userPrefs, updated_at: new Date().toISOString() }); if (r.error) console.info('Setting kept on this browser only. Run database part 17 to keep it across devices.'); } catch (e) { /* ignore */ }
 }
 // Data-currency rows that belong to a feature that is off are left out (the list loader and the screening list follow party screening).
 const TRADE_CODES = ['hts', 'ccl', 'destinations', 'eus_wording'];
@@ -324,7 +342,7 @@ function shell(inner) {
   <header id="topbar" class="bg-white border-b border-slate-200"><div class="max-w-[1920px] mx-auto px-4 lg:px-8 py-2.5 flex items-center gap-3 flex-wrap">
     <div class="font-semibold tracking-tight mr-4">Conformality <span class="text-xs font-normal text-slate-400">v${APP_VERSION}</span></div>
     <nav class="flex gap-1 order-last w-full overflow-x-auto 2xl:order-none 2xl:w-auto 2xl:overflow-visible">${NAV.map((n, gi) => gi === cfgI ? '' : n.items ? group(n, gi) : tab(n)).join('')}</nav>
-    <div class="ml-auto flex items-center gap-3"><a href="./conformality_user_guide.html" target="_blank" rel="noopener" class="inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-sm font-medium border border-slate-300 hover:bg-slate-100 text-slate-700">${ico('book')}User guide</a>
+    <div class="ml-auto flex items-center gap-3">${liveDotHtml()}<a href="./conformality_user_guide.html" target="_blank" rel="noopener" class="inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-sm font-medium border border-slate-300 hover:bg-slate-100 text-slate-700">${ico('book')}User guide</a>
       <button id="bellBtn" data-a="bell" aria-haspopup="true" title="Overdue items, blocked orders and escalations" class="${iconBtn}">${ico('bell', 'h-5 w-5')}<span id="bellCount" class="${nb ? '' : 'hidden'} absolute -top-1.5 -right-1.5 rounded-full bg-amber-600 px-1.5 text-[10px] font-semibold leading-4 text-white">${nb > 99 ? '99+' : nb}</span></button>
       ${cfgBtn}
       <button id="userBtn" data-a="userMenu" aria-haspopup="true" title="${esc(profile?.full_name || user?.email || 'Account')}" class="${iconBtn}">${ico('user', 'h-5 w-5')}</button></div>
@@ -333,7 +351,7 @@ function shell(inner) {
   const tb = document.getElementById('topbar'); if (tb) document.documentElement.style.setProperty('--tb', tb.offsetHeight + 'px');
   refreshBell();
 }
-const loading = () => shell('<p class="text-slate-500">Loading…</p>');
+const loading = () => { if (live.quiet) return; shell('<p class="text-slate-500">Loading…</p>'); };
 const fail = (e) => shell(`<div class="rounded-xl bg-red-50 border border-red-200 p-4 text-sm text-red-700">${esc(e.message || e)}</div>`);
 
 // ---- views -------------------------------------------------------------------
@@ -427,7 +445,7 @@ function paintDash() {
   const sev = { high: cnt('severity', 'high'), medium: cnt('severity', 'medium'), low: cnt('severity', 'low') };
   const pct = (n) => total ? (n / total * 100).toFixed(1) : '0.0';
   // compliance ring: suppliers with an accepted, unexpired CMRT and no flagged smelters
-  const sup = dash.sup, okN = sup ? sup.filter((s) => s.cmrt_status === 'accepted' && !s.cmrt_expired && !(s.flagged_smelters > 0)).length : 0, pc = sup && sup.length ? Math.round(okN / sup.length * 100) : 0;
+  const sup = dash.sup ? dash.sup.filter((s) => s.cmrt_required !== false) : null, okN = sup ? sup.filter((s) => s.cmrt_status === 'accepted' && !s.cmrt_expired && !(s.flagged_smelters > 0)).length : 0, pc = sup && sup.length ? Math.round(okN / sup.length * 100) : 0;
   const ringCol = pc >= 80 ? '#059669' : pc >= 50 ? '#d97706' : '#dc2626', C = 2 * Math.PI * 34;
   const ring = `<div class="relative h-20 w-20 shrink-0"><svg viewBox="0 0 80 80" class="h-20 w-20 -rotate-90"><circle cx="40" cy="40" r="34" fill="none" stroke="#e2e8f0" stroke-width="8"/><circle cx="40" cy="40" r="34" fill="none" stroke="${ringCol}" stroke-width="8" stroke-linecap="round" stroke-dasharray="${(C * pc / 100).toFixed(1)} ${C.toFixed(1)}"/></svg><span class="absolute inset-0 flex items-center justify-center text-xl font-bold">${sup ? pc + '%' : '-'}</span></div>`;
   const smrParty = new Set(items.filter((x) => x.cat === 'smr').map((x) => x.party_id || x.uid)).size;
@@ -447,7 +465,7 @@ function paintDash() {
       <div class="flex flex-wrap items-end justify-between gap-x-6 gap-y-2"><div><h1 class="text-3xl font-bold tracking-tight text-slate-900">Dashboard</h1><p class="text-slate-600">Monitor compliance gaps, review flagged smelters, and manage outstanding requests.</p></div>
         <button data-a="dashRefresh" title="Reload the dashboard" class="inline-flex items-center gap-2 rounded-lg px-2 py-1 text-sm text-slate-600 hover:bg-slate-200">${ico('refresh', 'h-5 w-5')}Last updated: ${esc(upd)}</button></div>
       <div class="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-        <div class="${card} flex items-center gap-4 px-5 py-4">${ring}<div class="min-w-0"><div class="flex items-center gap-2 text-lg font-semibold text-slate-900">Compliance <span title="Suppliers with an accepted, unexpired CMRT and no flagged smelters." class="text-slate-500">${ico('info', 'h-5 w-5')}</span></div><div class="text-slate-600">${sup ? `${okN} of ${sup.length} suppliers compliant` : 'Not available'}</div></div></div>
+        <div class="${card} flex items-center gap-4 px-5 py-4">${ring}<div class="min-w-0"><div class="flex items-center gap-2 text-lg font-semibold text-slate-900">Compliance <span title="Suppliers that must provide a CMRT (manufacturers) with an accepted, unexpired CMRT and no flagged smelters." class="text-slate-500">${ico('info', 'h-5 w-5')}</span></div><div class="text-slate-600">${sup ? `${okN} of ${sup.length} suppliers compliant` : 'Not available'}</div></div></div>
         ${kpi('cmrt', 'filetext', 'bg-red-50 text-red-500', 'Missing CMRT', nCat.cmrt || 0, 'Suppliers need documents')}
         ${kpi('smr', 'shield', 'bg-amber-50 text-amber-500', 'Smelter reviews', smrParty, 'Suppliers requiring review')}
         ${kpi('req', 'send', 'bg-blue-50 text-blue-500', 'Open requests', nCat.req || 0, 'Awaiting supplier response')}
@@ -475,7 +493,7 @@ function paintDash() {
 async function renderToday() {
   loading();
   const [wk, cd, cl, ss] = await Promise.all([sb.from('v_open_work').select('*'), sb.from('documents').select('id,title,status,party_id,party:parties!inner(name)').eq('party.is_active', true).eq('doc_type', 'cmrt').in('status', ['received', 'accepted', 'accepted_with_gaps']),
-    sb.from('cmrt_declarations').select('document_id'), sb.from('v_supplier_status').select('party_id,name,cmrt_status,cmrt_expired,flagged_smelters')]);
+    sb.from('cmrt_declarations').select('document_id'), sb.from('v_supplier_status').select('*')]);
   const { data, error } = wk;
   if (error) return fail(error);
   sb.from('v_data_currency').select('*').order('sort_order').then((cu) => { workCache = { ...(workCache || {}), cur: cu.error ? [] : curSort(cu.data) }; refreshBell(); });
@@ -636,66 +654,83 @@ function msHtml(o) {
   return `<div class="relative" data-mswrap><button data-a="${openAct}" data-g="${g}" aria-haspopup="listbox" aria-expanded="${open}" class="${MS_SEL} flex items-center text-left ${set.size ? 'border-slate-900' : ''}"><span class="truncate">${esc(label)}</span><span class="pointer-events-none absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-700">${ico('chevd')}</span></button>
     ${open ? `<div role="listbox" aria-multiselectable="true" class="absolute left-0 top-full z-30 mt-1 w-60 max-w-[80vw] rounded-xl border border-slate-200 bg-white p-1 shadow-lg">${opts.map(([k, l, n, ic, icc]) => `<button data-a="${act}" data-g="${g}" data-k="${esc(k)}" role="option" aria-selected="${set.has(k)}" class="flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-left text-sm hover:bg-slate-100"><span class="flex h-4 w-4 shrink-0 items-center justify-center rounded border ${set.has(k) ? 'border-slate-900 bg-slate-900 text-white' : 'border-slate-300 bg-white'}">${set.has(k) ? '<span class="text-[10px] leading-none">&#10003;</span>' : ''}</span>${ic ? `<span class="${icc || 'text-slate-600'}">${ico(ic, 'h-4 w-4')}</span>` : ''}<span class="flex-1 truncate">${esc(l)}</span>${num(n)}</button>`).join('')}${set.size ? `<button data-a="${act}" data-g="${g}" data-k="" class="mt-1 w-full rounded-lg border-t border-slate-100 px-2.5 py-1.5 text-left text-sm text-slate-600 hover:bg-slate-100">Clear selection</button>` : ''}</div>` : ''}</div>`;
 }
-let supF = { q: '', st: new Set(), is: new Set(), yr: new Set(), sort: 'asc', page: 1 }, supMs = null;   // Suppliers list filters: search text, status (act | prog | ok), issue type, CMRT year, name sort, page
-const SUP_PAGE = 10;
+let supF = { q: '', st: new Set(), is: new Set(), yr: new Set(), ty: new Set(), gr: new Set(), sort: 'asc', page: 1 }, supMs = null;   // Suppliers list filters: search text, status (act | prog | ok), issue type, CMRT year, name sort, page
+let supPageSize = 10, supGrouped = true;   // rows per page (0 = all) and whether groups are shown together; both are saved per person
+const SUP_TYPES = { manufacturer: ['Manufacturer', 'building', 'text-slate-600', 'Makes the product. A CMRT is required.'], distributor: ['Distributor', 'send', 'text-slate-600', 'Resells products. No CMRT required.'], internal: ['Internal', 'wrench', 'text-slate-600', 'Supplies to STW Technic only (tools, services). No CMRT required.'] };
+const supTypeOf = (s) => SUP_TYPES[s?.supplier_type] ? s.supplier_type : 'manufacturer';
 let supRows = [];
 const SUP_ISSUES = { missing: ['Missing CMRT', 'filecheck', 'text-red-500'], expired: ['CMRT expired', 'filecheck', 'text-red-500'], review: ['CMRT to review', 'eye', 'text-amber-500'], gaps: ['Accepted with gaps', 'filecheck', 'text-amber-500'], smelter: ['Smelter review', 'shield', 'text-amber-500'], match: ['Screening match', 'shield', 'text-red-500'], request: ['Open request', 'send', 'text-blue-500'], unscreened: ['Not screened', 'shield', 'text-slate-500'] };
 const SUP_ACT = ['missing', 'expired', 'review', 'gaps', 'smelter', 'match'];   // issues that make a supplier "Action needed"; the rest are "In progress"
 const SUP_ST = { act: ['Action needed', 'alert', 'bg-red-100 text-red-700'], prog: ['In progress', 'clock', 'bg-amber-100 text-amber-700'], ok: ['Compliant', 'check', 'bg-emerald-100 text-emerald-700'] };
 const supCardOn = (k) => k === 'ok' ? supF.st.size === 1 && supF.st.has('ok') && !supF.is.size && !supF.yr.size : k ? supF.is.size === 1 && supF.is.has(k) && !supF.st.size && !supF.yr.size : false;
 function supMsHtml() {
-  const issueKeys = Object.keys(SUP_ISSUES).filter((k) => supRows.some((x) => x.is.includes(k))), years = [...new Set(supRows.flatMap((x) => x.years))].sort().reverse();
+  const groups = [...new Set(supRows.map((x) => x.group).filter(Boolean))].sort((a, b) => a.localeCompare(b)), issueKeys = Object.keys(SUP_ISSUES).filter((k) => supRows.some((x) => x.is.includes(k))), years = [...new Set(supRows.flatMap((x) => x.years))].sort().reverse();
   const blk = (label, inner, cls) => `<div class="min-w-0 flex-1 basis-36 ${cls}"><div class="mb-1 text-sm font-semibold text-slate-800">${label}</div>${inner}</div>`;
   const cnt = (f) => supRows.filter(f).length;
   return blk('Compliance status', msHtml({ g: 'st', act: 'supMsPick', openAct: 'supMsOpen', allLabel: 'All statuses', set: supF.st, open: supMs === 'st', opts: Object.entries(SUP_ST).map(([k, [l, ic, c]]) => [k, l, cnt((x) => x.st === k), ic, c.includes('red') ? 'text-red-500' : c.includes('amber') ? 'text-amber-500' : 'text-emerald-600']) }), 'md:max-w-[13rem]')
     + blk('Issue type', msHtml({ g: 'is', act: 'supMsPick', openAct: 'supMsOpen', allLabel: 'All issue types', set: supF.is, open: supMs === 'is', opts: issueKeys.map((k) => [k, SUP_ISSUES[k][0], cnt((x) => x.is.includes(k)), SUP_ISSUES[k][1], SUP_ISSUES[k][2]]) }), 'md:max-w-[13rem]')
-    + (years.length ? blk('CMRT year', msHtml({ g: 'yr', act: 'supMsPick', openAct: 'supMsOpen', allLabel: 'All years', set: supF.yr, open: supMs === 'yr', opts: years.map((y) => [y, y, cnt((x) => x.years.includes(y)), 'cal', 'text-slate-600']) }), 'md:max-w-[9rem]') : '');
+    + (years.length ? blk('CMRT year', msHtml({ g: 'yr', act: 'supMsPick', openAct: 'supMsOpen', allLabel: 'All years', set: supF.yr, open: supMs === 'yr', opts: years.map((y) => [y, y, cnt((x) => x.years.includes(y)), 'cal', 'text-slate-600']) }), 'md:max-w-[9rem]') : '')
+    + blk('Type', msHtml({ g: 'ty', act: 'supMsPick', openAct: 'supMsOpen', allLabel: 'All types', set: supF.ty, open: supMs === 'ty', opts: Object.entries(SUP_TYPES).map(([k, [l, ic, c]]) => [k, l, cnt((x) => x.type === k), ic, c]) }), 'md:max-w-[11rem]')
+    + (groups.length ? blk('Group', msHtml({ g: 'gr', act: 'supMsPick', openAct: 'supMsOpen', allLabel: 'All groups', set: supF.gr, open: supMs === 'gr', opts: groups.map((g) => [g, g, cnt((x) => x.group === g), 'users', 'text-slate-600']).concat(supRows.some((x) => !x.group) ? [['__none', 'No group', cnt((x) => !x.group), 'users', 'text-slate-400']] : []) }), 'md:max-w-[11rem]') : '');
 }
+const supHasGroups = () => supRows.some((x) => x.group);
 function supFiltered() {
   const q = supF.q.trim().toLowerCase();
-  return supRows.filter((x) => (!supF.st.size || supF.st.has(x.st)) && (!supF.is.size || x.is.some((k) => supF.is.has(k))) && (!supF.yr.size || x.years.some((y) => supF.yr.has(y))) && (!q || x.q.includes(q))).sort((a, b) => a.s.name.localeCompare(b.s.name) * (supF.sort === 'asc' ? 1 : -1));
+  return supRows.filter((x) => (!supF.st.size || supF.st.has(x.st)) && (!supF.is.size || x.is.some((k) => supF.is.has(k))) && (!supF.yr.size || x.years.some((y) => supF.yr.has(y))) && (!supF.ty.size || supF.ty.has(x.type)) && (!supF.gr.size || supF.gr.has(x.group || '__none')) && (!q || x.q.includes(q)))
+    .sort((a, b) => (supGrouped && supHasGroups() ? (!a.group - !b.group || a.group.localeCompare(b.group)) : 0) || a.s.name.localeCompare(b.s.name) * (supF.sort === 'asc' ? 1 : -1));
 }
 function supRowHtml(x) {
   const { s } = x, [sl, si, sc] = SUP_ST[x.st], [nl, na, nd] = x.next;
   return `<tr class="hover:bg-slate-50">
     <td class="p-3"><button data-a="openSupplier" data-id="${esc(s.party_id)}" class="text-left font-semibold text-slate-900 hover:underline">${esc(s.name)}</button><div class="text-xs text-slate-500">${esc(s.country || '')}${FEAT.trade ? ` · ${s.active_skus} active products (SKUs)` : ''}${x.contact ? ` · ${esc(x.contact)}` : ' · No contact yet'}</div></td>
+    <td class="p-3 whitespace-nowrap"><span class="inline-flex items-center gap-1.5 text-slate-700"><span class="${SUP_TYPES[x.type][2]}">${ico(SUP_TYPES[x.type][1], 'h-4 w-4')}</span>${SUP_TYPES[x.type][0]}</span></td>
     <td class="p-3"><span class="inline-flex items-center gap-1.5 whitespace-nowrap rounded-full px-3 py-1 text-sm font-medium ${sc}">${ico(si, 'h-4 w-4')}${sl}</span></td>
     <td class="p-3 text-center font-semibold">${x.is.length}</td>
     <td class="p-3"><div class="flex flex-wrap gap-1.5">${x.is.map((k) => `<span class="inline-flex items-center gap-1.5 whitespace-nowrap rounded-full bg-slate-100 px-2.5 py-1 text-xs text-slate-800"><span class="${SUP_ISSUES[k][2]}">${ico(SUP_ISSUES[k][1], 'h-4 w-4')}</span>${SUP_ISSUES[k][0]}</span>`).join('')}</div></td>
-    <td class="p-3 whitespace-nowrap text-slate-700">${s.valid_until ? `<span class="inline-flex items-center gap-1.5"><span class="text-slate-500">${ico('cal', 'h-4 w-4')}</span>${fmt(s.valid_until)}</span>` : '<span class="text-slate-400">-</span>'}</td>
+    <td class="p-3 whitespace-nowrap text-slate-700">${s.valid_until ? `<span class="inline-flex items-center gap-1.5"><span class="text-slate-500">${ico('cal', 'h-4 w-4')}</span>${fmt(s.valid_until)}</span>` : x.req ? '<span class="text-slate-400">-</span>' : '<span class="text-slate-500" title="Only manufacturers are asked for a CMRT">Not required</span>'}</td>
     <td class="p-3 text-right whitespace-nowrap">${btn(nl, na, nd, 'ghost')}<button data-a="supRowMenu" data-id="${esc(s.party_id)}" aria-haspopup="true" aria-label="More actions for ${esc(s.name)}" class="ml-1 inline-flex h-8 w-8 items-center justify-center rounded-lg text-slate-600 hover:bg-slate-100 align-middle">${ico('dots', 'h-5 w-5')}</button></td></tr>`;
 }
 function paintSup() {
-  const list = supFiltered(), pages = Math.max(1, Math.ceil(list.length / SUP_PAGE)); supF.page = Math.min(Math.max(1, supF.page), pages);
-  const from = (supF.page - 1) * SUP_PAGE, part = list.slice(from, from + SUP_PAGE);
+  const list = supFiltered(), size = supPageSize || Math.max(list.length, 1), pages = Math.max(1, Math.ceil(list.length / size)); supF.page = Math.min(Math.max(1, supF.page), pages);
+  const from = (supF.page - 1) * size, part = list.slice(from, from + size), grouped = supGrouped && supHasGroups();
   const body = document.getElementById('supBody'); if (!body) return;
-  body.innerHTML = part.map(supRowHtml).join('') || `<tr><td class="p-8 text-center text-slate-500" colspan="6">${supRows.length ? 'No suppliers match these filters.' : 'No suppliers yet.'}</td></tr>`;
+  let html = '', last = null;
+  part.forEach((x, i) => {
+    if (grouped && (i === 0 || x.group !== last)) {
+      const n = list.filter((y) => y.group === x.group).length, cont = i === 0 && from > 0 && list[from - 1].group === x.group;
+      html += `<tr class="bg-slate-100"><td colspan="7" class="px-3 py-1.5 text-xs font-semibold uppercase tracking-wide text-slate-600"><span class="inline-flex items-center gap-1.5">${ico('users', 'h-4 w-4')}${x.group ? esc(x.group) : 'No group'}<span class="rounded-full bg-white px-2 py-0.5 font-medium normal-case text-slate-600">${n}</span>${cont ? '<span class="font-normal normal-case text-slate-500">(continued)</span>' : ''}</span></td></tr>`;
+    }
+    last = x.group; html += supRowHtml(x);
+  });
+  body.innerHTML = html || `<tr><td class="p-8 text-center text-slate-500" colspan="7">${supRows.length ? 'No suppliers match these filters.' : 'No suppliers yet.'}</td></tr>`;
   const c = document.getElementById('supCount'); if (c) c.textContent = list.length ? `Showing ${from + 1}-${from + part.length} of ${list.length} supplier${list.length === 1 ? '' : 's'}` : 'No suppliers';
   const nums = pages <= 7 ? Array.from({ length: pages }, (_, i) => i + 1) : [...new Set([1, 2, supF.page - 1, supF.page, supF.page + 1, pages - 1, pages].filter((p) => p >= 1 && p <= pages))].sort((a, b) => a - b);
   const pb = (inner, p, on, dis) => `<button data-a="supPage" data-p="${p}" ${dis ? 'disabled' : ''} ${on ? 'aria-current="page"' : ''} class="inline-flex h-9 min-w-[2.25rem] items-center justify-center rounded-lg border px-2 text-sm ${on ? 'border-slate-900 bg-slate-900 font-semibold text-white' : 'border-slate-200 bg-white text-slate-800 hover:bg-slate-100'} ${dis ? 'opacity-40' : ''}">${inner}</button>`;
   const pg = document.getElementById('supPager'); if (pg) pg.innerHTML = pages > 1 ? pb(ico('chevl'), supF.page - 1, false, supF.page <= 1) + nums.map((p, i) => (i && p - nums[i - 1] > 1 ? '<span class="px-1 text-slate-400">...</span>' : '') + pb(p, p, p === supF.page)).join('') + pb(ico('chevr'), supF.page + 1, false, supF.page >= pages) : '';
+  const sz = document.getElementById('supSize'); if (sz) sz.value = String(supPageSize);
+  const gt = document.getElementById('supGroupBtn'); if (gt) { gt.classList.toggle('hidden', !supHasGroups()); gt.textContent = supGrouped ? 'Groups: on' : 'Groups: off'; gt.setAttribute('aria-pressed', supGrouped); }
   document.querySelectorAll('.supChip').forEach((b) => { const k = b.dataset.k, on = supCardOn(k); b.setAttribute('aria-pressed', on); b.classList.toggle('border-slate-900', on); b.classList.toggle('ring-2', on); b.classList.toggle('ring-slate-900', on); b.classList.toggle('border-slate-200', !on); });
   const ms = document.getElementById('supMs'); if (ms) ms.innerHTML = supMsHtml();
   const th = document.getElementById('supSortIco'); if (th) th.innerHTML = ico(supF.sort === 'asc' ? 'sortup' : 'sortdown', 'h-4 w-4');
 }
 // ---- supplier export / import (CSV) --------------------------------------------------------------
-const SUP_COLS = ['name', 'country', 'address', 'city', 'postal_code', 'website', 'notes', 'active', 'contact_name', 'contact_email'];
+const SUP_COLS = ['name', 'country', 'address', 'city', 'postal_code', 'website', 'notes', 'active', 'type', 'group', 'contact_name', 'contact_email'];
 const csvQ = (v) => '"' + String(v ?? '').replace(/"/g, '""') + '"';
 function downloadCsv(name, lines) { const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob(['﻿' + lines.join('\r\n')], { type: 'text/csv' })); a.download = name; document.body.appendChild(a); a.click(); a.remove(); }
 async function exportSuppliers() {
   toast('Preparing export…');
-  const [pa, ct] = await Promise.all([fetchAll((a, b) => sb.from('parties').select('id,name,country,address_line,city,postal_code,website,notes,is_active').contains('roles', ['supplier']).order('name').range(a, b)),
+  const [pa, ct] = await Promise.all([fetchAll((a, b) => sb.from('parties').select('*').contains('roles', ['supplier']).order('name').range(a, b)),
     fetchAll((a, b) => sb.from('party_contacts').select('party_id,name,email,created_at').eq('is_active', true).order('created_at', { ascending: false }).range(a, b))]);
   const first = new Map(); for (const c of ct) if (!first.has(c.party_id)) first.set(c.party_id, c);
-  const lines = [SUP_COLS.map(csvQ).join(',')].concat(pa.map((p) => { const c = first.get(p.id) || {}; return [p.name, p.country, p.address_line, p.city, p.postal_code, p.website, p.notes, p.is_active ? 'yes' : 'no', c.name, c.email].map(csvQ).join(','); }));
+  const lines = [SUP_COLS.map(csvQ).join(',')].concat(pa.map((p) => { const c = first.get(p.id) || {}; return [p.name, p.country, p.address_line, p.city, p.postal_code, p.website, p.notes, p.is_active ? 'yes' : 'no', supTypeOf(p), p.supplier_group, c.name, c.email].map(csvQ).join(','); }));
   downloadCsv(`suppliers_${todayIso()}.csv`, lines); toast(`${pa.length} supplier${pa.length === 1 ? '' : 's'} exported`);
 }
 let supImportRows = null;
 async function previewSupplierImport(file) {
   const box = $('#supPrev'); if (!file) { box.innerHTML = ''; return; }
   const all = parseCsvText(await file.text()), head = (all[0] || []).map((h) => String(h).toLowerCase().replace(/[^a-z]/g, '')), ix = (...k) => head.findIndex((h) => k.includes(h));
-  const iN = ix('name', 'supplier', 'suppliername', 'company', 'vendor'), iC = ix('country', 'countrycode'), iA = ix('address', 'addressline', 'street'), iCi = ix('city'), iP = ix('postalcode', 'postcode', 'zip'), iW = ix('website', 'url'), iNo = ix('notes'), iCn = ix('contactname', 'contact'), iCe = ix('contactemail', 'email');
-  if (iN < 0) { supImportRows = null; box.innerHTML = '<p class="text-sm text-red-700 mt-3">The file needs a "name" column. Optional: ' + SUP_COLS.slice(1).join(', ') + '.</p>'; return; }
+  const iN = ix('name', 'supplier', 'suppliername', 'company', 'vendor'), iC = ix('country', 'countrycode'), iA = ix('address', 'addressline', 'street'), iCi = ix('city'), iP = ix('postalcode', 'postcode', 'zip'), iW = ix('website', 'url'), iNo = ix('notes'), iCn = ix('contactname', 'contact'), iCe = ix('contactemail', 'email'), iT = ix('type', 'suppliertype'), iG = ix('group', 'suppliergroup');
+  if (iN < 0) { supImportRows = null; box.innerHTML = '<p class="text-sm text-red-700 mt-3">The file needs a "name" column. Optional: ' + SUP_COLS.slice(1).join(', ') + '. Type is manufacturer, distributor or internal (blank means manufacturer for new suppliers).</p>'; return; }
   const ex = await fetchAll((a, b) => sb.from('parties').select('id,name,roles').range(a, b)), byName = new Map(ex.map((p) => [p.name.trim().toLowerCase(), p]));
   const g = (r, i) => (i >= 0 ? String(r[i] ?? '').trim() : ''), rows = [], skipped = [], seen = new Set();
   for (const r of all.slice(1)) {
@@ -704,8 +739,9 @@ async function previewSupplierImport(file) {
     if (seen.has(key)) { skipped.push(`${name}: listed twice in the file`); continue; } seen.add(key);
     if (c && !/^[A-Z]{2}$/.test(c)) { skipped.push(`${name}: country must be a 2-letter code`); continue; }
     if (email && !/^[^@\s]+@[^@\s]+$/.test(email)) { skipped.push(`${name}: contact email is not valid`); continue; }
+    const ty = g(r, iT).toLowerCase(); if (ty && !SUP_TYPES[ty]) { skipped.push(`${name}: type must be manufacturer, distributor or internal`); continue; }
     const hit = byName.get(key); if (hit && !(hit.roles || []).includes('supplier')) { skipped.push(`${name}: already exists as a customer or other party; add the supplier role on that record`); continue; }
-    rows.push({ name, existing: hit ? hit.id : null, country: c, address: g(r, iA), city: g(r, iCi), postal: g(r, iP), website: g(r, iW), notes: g(r, iNo), contact: g(r, iCn), email });
+    rows.push({ name, existing: hit ? hit.id : null, country: c, address: g(r, iA), city: g(r, iCi), postal: g(r, iP), website: g(r, iW), notes: g(r, iNo), type: ty, group: g(r, iG).slice(0, 80), contact: g(r, iCn), email });
   }
   supImportRows = rows;
   const nNew = rows.filter((x) => !x.existing).length, nUp = rows.length - nNew;
@@ -715,15 +751,17 @@ async function previewSupplierImport(file) {
 async function runSupplierImport() {
   const rows = supImportRows || []; if (!rows.length) return;
   const box = $('#supPrev'); let added = 0, updated = 0, contacts = 0; const errs = [];
+  const hasP17 = !(await sb.from('parties').select('supplier_type').limit(1)).error;
+  if (!hasP17 && rows.some((r) => r.type || r.group)) errs.push('Type and group were not saved because database part 17 is not installed yet. Everything else was imported.');
   for (const [i, r] of rows.entries()) {
     box.innerHTML = `<p class="mt-3 text-sm text-slate-600">Importing ${i + 1} of ${rows.length}…</p>`;
     let id = r.existing;
     if (id) {
-      const upd = {}; if (r.country) upd.country = r.country; if (r.address) upd.address_line = r.address; if (r.city) upd.city = r.city; if (r.postal) upd.postal_code = r.postal; if (r.website) upd.website = r.website; if (r.notes) upd.notes = r.notes;
+      const upd = {}; if (r.country) upd.country = r.country; if (r.address) upd.address_line = r.address; if (r.city) upd.city = r.city; if (r.postal) upd.postal_code = r.postal; if (r.website) upd.website = r.website; if (r.notes) upd.notes = r.notes; if (hasP17 && r.type) upd.supplier_type = r.type; if (hasP17 && r.group) upd.supplier_group = r.group;
       if (Object.keys(upd).length) { const u = await sb.from('parties').update(upd).eq('id', id); if (u.error) { errs.push(`${r.name}: ${u.error.message}`); continue; } }
       updated++;
     } else {
-      const ins = await sb.from('parties').insert({ name: r.name, country: r.country || null, address_line: r.address || null, city: r.city || null, postal_code: r.postal || null, website: r.website || null, notes: r.notes || null, roles: ['supplier'] }).select('id').single();
+      const ins = await sb.from('parties').insert({ name: r.name, country: r.country || null, address_line: r.address || null, city: r.city || null, postal_code: r.postal || null, website: r.website || null, notes: r.notes || null, roles: ['supplier'], ...(hasP17 ? { supplier_type: r.type || 'manufacturer', supplier_group: r.group || null } : {}) }).select('id').single();
       if (ins.error) { errs.push(`${r.name}: ${ins.error.message}`); continue; } id = ins.data.id; added++;
     }
     if (r.contact || r.email) {
@@ -735,6 +773,17 @@ async function runSupplierImport() {
   modal(`<h3 class="text-lg font-semibold">Import finished</h3><p class="text-sm mt-2">${added} added, ${updated} updated, ${contacts} contact${contacts === 1 ? '' : 's'} added.</p>${errs.length ? `<p class="text-sm text-red-700 mt-2">Not saved:</p><ul class="list-disc ml-5 text-sm text-red-700 max-h-40 overflow-auto">${errs.map((x) => `<li>${esc(x)}</li>`).join('')}</ul>` : ''}<div class="mt-4 text-right">${btn('Close', 'close')}</div>`);
   route();
 }
+async function supGroupNames() {
+  const r = await sb.from('parties').select('supplier_group').not('supplier_group', 'is', null);
+  return r.error ? [] : [...new Set((r.data || []).map((x) => x.supplier_group).filter(Boolean))].sort((a, b) => a.localeCompare(b));
+}
+const needPart17 = (e) => (/supplier_type|supplier_group|schema cache|column/i.test(e?.message || '') ? 'Run database part 17 first (compliance_schema_part17_supplier_types_prefs_live.sql), then try again.' : e?.message || 'Could not save');
+function supTypeGroupFields(type, group, groups, ok) {
+  if (!ok) return '<p class="mt-3 rounded-lg bg-amber-50 border border-amber-200 p-2 text-xs text-amber-800">Supplier type and group need database part 17. Run it, then reload this page.</p>';
+  return `<div class="grid grid-cols-2 gap-x-4"><label class="block mt-3 text-sm">Supplier type<select id="sType" class="${inp}">${Object.entries(SUP_TYPES).map(([k, [l]]) => `<option value="${k}" ${k === type ? 'selected' : ''}>${l}</option>`).join('')}</select></label>
+    <label class="block mt-3 text-sm">Group (optional)<input id="sGroup" list="sGroupList" maxlength="80" value="${esc(group)}" placeholder="e.g. STW" class="${inp}"><datalist id="sGroupList">${groups.map((g) => `<option value="${esc(g)}"></option>`).join('')}</datalist></label></div>
+    <p class="mt-1 text-xs text-slate-500">A CMRT is only requested from manufacturers. Distributors and internal suppliers (tools, services for STW Technic) are not asked for one. Suppliers with the same group name are shown together on the list; nothing is merged.</p>`;
+}
 async function renderSuppliers() {
   loading();
   const [sr, cr, ir, pr, dr] = await Promise.all([sb.from('v_supplier_status').select('*').order('name'), sb.from('party_contacts').select('party_id,name,email').eq('is_active', true).order('created_at', { ascending: false }), sb.from('parties').select('id,name,country,notes').contains('roles', ['supplier']).eq('is_active', false).order('name'), FEAT.screening ? sb.from('v_party_status').select('party_id,open_hits,confirmed_hits,last_screened_at') : Promise.resolve({ data: [] }), fetchAll((a, b) => sb.from('cmrt_declarations').select('party_id,reporting_year').is('archived_at', null).range(a, b)).catch(() => [])]);
@@ -745,7 +794,8 @@ async function renderSuppliers() {
   const yearsOf = new Map(); for (const d of dr || []) if (d.reporting_year) { const a = yearsOf.get(d.party_id) || []; a.push(String(d.reporting_year)); yearsOf.set(d.party_id, a); }
   supRows = data.map((s) => {
     const x = scr.get(s.party_id) || {}, hit = x.confirmed_hits > 0 || x.open_hits > 0, is = [];
-    if (!s.cmrt_status) is.push('missing'); else if (s.cmrt_expired) is.push('expired'); else if (s.cmrt_status === 'received') is.push('review'); else if (s.cmrt_status === 'accepted_with_gaps') is.push('gaps');
+    const req = s.cmrt_required !== false;   // a CMRT is only required from manufacturers (database part 17)
+    if (!s.cmrt_status) { if (req) is.push('missing'); } else if (s.cmrt_expired) { if (req) is.push('expired'); } else if (s.cmrt_status === 'received') is.push('review'); else if (s.cmrt_status === 'accepted_with_gaps') is.push('gaps');
     if (s.flagged_smelters > 0) is.push('smelter');
     if (FEAT.screening && hit) is.push('match');
     if (s.open_requests > 0) is.push('request');
@@ -754,7 +804,7 @@ async function renderSuppliers() {
     const next = is.includes('match') ? ['Review matches', 'goParty', { id, tab: 'screening' }] : is.includes('smelter') ? ['Review', 'goParty', { id, tab: 'smelters' }] : is.includes('review') ? ['Review', 'goParty', { id, tab: 'docs' }]
       : is.includes('missing') || is.includes('expired') ? ['Request CMRT', 'reqDocs', { id, name: s.name }] : is.includes('request') ? ['View request', 'goParty', { id, tab: 'docs' }] : is.includes('unscreened') ? ['Screen now', 'screenNow', { id }] : ['View details', 'openSupplier', { id }];
     const c = contactOf.get(id);
-    return { s, is, st, next, contact: c ? c.name : '', years: yearsOf.get(id) || [], q: (s.name + ' ' + (s.country || '') + ' ' + (c ? c.name : '')).toLowerCase() };
+    return { s, is, st, next, req, type: supTypeOf(s), group: (s.supplier_group || '').trim(), contact: c ? c.name : '', years: yearsOf.get(id) || [], q: (s.name + ' ' + (s.country || '') + ' ' + (s.supplier_group || '') + ' ' + (c ? c.name : '')).toLowerCase() };
   });
   const cnt = (f) => supRows.filter(f).length, total = supRows.length, pctOf = (n) => (total ? Math.round(n / total * 100) : 0) + '%';
   const nOk = cnt((x) => x.st === 'ok'), nMiss = cnt((x) => x.is.includes('missing')), nSm = cnt((x) => x.is.includes('smelter')), nRq = cnt((x) => x.is.includes('request'));
@@ -765,14 +815,14 @@ async function renderSuppliers() {
     <div class="flex flex-wrap items-center gap-2">${btn('Import suppliers', 'supImport', {}, 'ghost')}${btn('+ Add supplier', 'addSupplier')}<button id="supMoreBtn" data-a="supMore" aria-haspopup="true" aria-label="More: export and screening" title="More" class="inline-flex h-9 w-9 items-center justify-center rounded-lg border border-slate-300 bg-white text-slate-700 hover:bg-slate-100">${ico('dots', 'h-5 w-5')}</button></div></div>
   <div class="grid gap-4 sm:grid-cols-2 xl:grid-cols-5">${kpi('', 'users', 'bg-slate-100 text-slate-600', 'Total suppliers', total)}${kpi('ok', 'check', 'bg-emerald-50 text-emerald-600', 'Compliant', nOk, pctOf(nOk))}${kpi('missing', 'filecheck', 'bg-red-50 text-red-500', 'Missing CMRT', nMiss, pctOf(nMiss))}${kpi('smelter', 'shield', 'bg-amber-50 text-amber-500', 'Smelter reviews', nSm)}${kpi('request', 'send', 'bg-blue-50 text-blue-500', 'Open requests', nRq)}</div>
   ${confirmed ? `<div class="rounded-xl bg-red-50 border border-red-200 p-4 text-sm text-red-700"><b>${confirmed} supplier${confirmed > 1 ? 's have' : ' has'} a confirmed match.</b> Confirmed matches need escalation outside this tool (counsel, and no shipments or payments until decided).</div>` : ''}
-  <div class="flex flex-wrap items-end gap-x-3 gap-y-3 md:flex-nowrap">
+  <div class="flex flex-wrap items-end gap-x-3 gap-y-3 xl:flex-nowrap">
     <div class="min-w-0 flex-[2] basis-48"><div class="mb-1 text-sm font-semibold text-slate-800">Search</div><label class="relative block"><span class="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-slate-600">${ico('search', 'h-5 w-5')}</span><input id="supQ" type="search" value="${esc(supF.q)}" placeholder="Search suppliers..." class="w-full rounded-lg border border-slate-200 bg-white py-1.5 pl-10 pr-3 text-sm shadow-sm"></label></div>
     <div id="supMs" class="contents"></div>
-    <button data-a="supClear" class="shrink-0 pb-2 text-sm font-medium text-slate-600 hover:text-slate-900 hover:underline">Clear filters</button></div>
+    <button id="supGroupBtn" data-a="supGroupToggle" aria-pressed="true" title="Show suppliers together by group" class="hidden shrink-0 pb-2 text-sm font-medium text-slate-600 hover:text-slate-900 hover:underline">Groups: on</button><button data-a="supClear" class="shrink-0 pb-2 text-sm font-medium text-slate-600 hover:text-slate-900 hover:underline">Clear filters</button></div>
   <div class="${card} overflow-x-auto"><table class="w-full text-sm">
-    <thead class="bg-slate-50 text-left text-xs font-semibold text-slate-600 border-b border-slate-200"><tr><th class="p-3"><button data-a="supSort" class="inline-flex items-center gap-1 font-semibold hover:text-slate-900">Supplier <span id="supSortIco"></span></button></th><th class="p-3">Compliance status</th><th class="p-3 text-center">Open issues</th><th class="p-3">Issue types</th><th class="p-3">CMRT valid until</th><th class="p-3"><span class="sr-only">Next action</span></th></tr></thead>
+    <thead class="bg-slate-50 text-left text-xs font-semibold text-slate-600 border-b border-slate-200"><tr><th class="p-3"><button data-a="supSort" class="inline-flex items-center gap-1 font-semibold hover:text-slate-900">Supplier <span id="supSortIco"></span></button></th><th class="p-3">Type</th><th class="p-3">Compliance status</th><th class="p-3 text-center">Open issues</th><th class="p-3">Issue types</th><th class="p-3">CMRT valid until</th><th class="p-3"><span class="sr-only">Next action</span></th></tr></thead>
     <tbody id="supBody" class="divide-y divide-slate-100"></tbody></table></div>
-  <div class="flex flex-wrap items-center justify-between gap-3"><span id="supCount" class="text-sm text-slate-600"></span><div id="supPager" class="flex items-center gap-1.5"></div></div>
+  <div class="flex flex-wrap items-center justify-between gap-3"><div class="flex flex-wrap items-center gap-x-4 gap-y-2"><span id="supCount" class="text-sm text-slate-600"></span><label class="flex items-center gap-1.5 text-sm text-slate-600">Rows per page<select id="supSize" aria-label="Rows per page" class="rounded-lg border border-slate-300 bg-white py-1 pl-2 pr-7 text-sm text-slate-900">${[[10, '10'], [25, '25'], [50, '50'], [0, 'All']].map(([n, l]) => `<option value="${n}" ${n === supPageSize ? 'selected' : ''}>${l}</option>`).join('')}</select></label></div><div id="supPager" class="flex items-center gap-1.5"></div></div>
   ${inactive.length ? `<details class="rounded-xl bg-white border border-slate-200 p-3"><summary class="text-sm font-medium cursor-pointer">Inactive suppliers (${inactive.length})</summary>
     <table class="w-full text-sm mt-2"><tbody class="divide-y divide-slate-100">${inactive.map((i) => `<tr class="text-slate-500"><td class="p-2 font-medium">${esc(i.name)}<div class="text-xs text-slate-400">${esc(i.country || '')}${i.notes ? ' · ' + esc(String(i.notes).split('\n').pop()) : ''}</div></td><td class="p-2 text-right whitespace-nowrap">${btn('Edit', 'editSupplier', { id: i.id }, 'ghost')} ${btn('Reactivate', 'supplierActive', { id: i.id, on: '1' }, 'ghost')}</td></tr>`).join('')}</tbody></table></details>` : ''}</div>`);
   $('#supQ').oninput = (e) => { supF.q = e.target.value; supF.page = 1; paintSup(); };
@@ -803,7 +853,7 @@ const daysUntil = (d) => d ? Math.round((new Date(d + 'T12:00:00') - new Date(to
 const DOC_SOURCE = { internal: 'Uploaded by an internal user', supplier_portal: 'Supplier portal', supplier_email: 'Supplier email', customer: 'Customer', public_source: 'Public source', other: 'Other' };
 const DOC_STATUS = { received: ['Waiting for review', 'amber'], accepted: ['Accepted', 'green'], accepted_with_gaps: ['Accepted with gaps', 'amber'], rejected: ['Rejected', 'red'] };
 function supNext(c) {
-  const { st, ps, contacts, docs, reqs, decls } = c, id = supId, name = c.party.name;
+  const { st, ps, contacts, docs, reqs, decls } = c, id = supId, name = c.party.name, req = st?.cmrt_required !== false;
   const waiting = docs.filter((d) => d.status === 'received').length, flagged = decls.filter((d) => declInfo(d).open > 0).reduce((n, d) => n + declInfo(d).open, 0);
   const overdue = reqs.filter((r) => ['sent', 'reminded'].includes(r.status) && r.due_on && r.due_on < todayStr());
   const left = daysUntil(st?.valid_until);
@@ -812,9 +862,9 @@ function supNext(c) {
   if (flagged) return { tone: 'red', title: `Review ${flagged} flagged smelter${flagged > 1 ? 's' : ''}`, text: 'Decide whether to accept each one, ask the supplier, or mark it as not used.', act: btn('Review smelters', 'supTab', { v: 'smelters' }) };
   if (FEAT.screening && ps && ps.open_hits > 0) return { tone: 'red', title: 'Resolve the screening matches', text: 'This supplier may match a restricted party list.', act: btn('Review matches', 'supTab', { v: 'screening' }) };
   if (!contacts.length) return { tone: 'amber', title: 'Add a contact', text: 'Requests go to a named person.', act: btn('Edit', 'editSupplier', { id }) };
-  if (!st?.cmrt_status || st.cmrt_expired) return { tone: 'red', title: 'Request a conflict minerals form', text: st?.cmrt_status ? 'The last form has expired.' : 'No form on file yet.', act: btn('Request documents', 'reqDocs', { id, name }) };
+  if (req && (!st?.cmrt_status || st.cmrt_expired)) return { tone: 'red', title: 'Request a conflict minerals form', text: st?.cmrt_status ? 'The last form has expired.' : 'No form on file yet.', act: btn('Request documents', 'reqDocs', { id, name }) };
   if (overdue.length) return { tone: 'amber', title: `${overdue.length} request${overdue.length > 1 ? 's are' : ' is'} overdue`, text: 'Send a reminder.', act: btn('See requests', 'supTab', { v: 'docs' }) };
-  if (left !== null && left <= 30) return { tone: 'amber', title: 'Ask for a renewed conflict minerals form', text: `The current form expires in ${left} day${left === 1 ? '' : 's'}.`, act: btn('Request documents', 'reqDocs', { id, name }) };
+  if (req && left !== null && left <= 30) return { tone: 'amber', title: 'Ask for a renewed conflict minerals form', text: `The current form expires in ${left} day${left === 1 ? '' : 's'}.`, act: btn('Request documents', 'reqDocs', { id, name }) };
   if (FEAT.screening && ps && !ps.last_screened_at) return { tone: 'amber', title: 'Screen this supplier', text: 'Never screened against the restricted party lists.', act: btn('Screen now', 'screenNow', { id }) };
   return { tone: 'green', title: 'Nothing needed right now', text: FEAT.screening ? 'Documents, smelters and screening are all in good standing.' : 'Documents and smelters are in good standing.', act: '' };
 }
@@ -839,7 +889,8 @@ async function renderSupplier() {
   const openReqs = c.reqs.filter((r) => ['sent', 'reminded', 'received'].includes(r.status)), overdueReqs = openReqs.filter((r) => r.status !== 'received' && r.due_on && r.due_on < today);
   const flagged = c.decls.filter((d) => !d.archived_at).reduce((n, d) => n + d.smelters.filter(isOpenFlag).length, 0), totalSm = c.decls.filter((d) => !d.archived_at).reduce((n, d) => n + d.smelters.length, 0);
   const tile = (label, big, bdg, sub) => `<div class="rounded-xl bg-white border border-slate-200 p-4"><div class="text-xs text-slate-500">${label}</div><div class="text-lg font-semibold mt-0.5">${big}</div><div class="mt-1 flex flex-wrap items-center gap-2">${bdg}<span class="text-xs text-slate-500">${sub || ''}</span></div></div>`;
-  const cmrtTile = !c.st?.cmrt_status ? tile('Conflict minerals form (CMRT)', 'None on file', badge('Request one', 'red'), '')
+  const cmrtTile = !c.st?.cmrt_status && c.st?.cmrt_required === false ? tile('Conflict minerals form (CMRT)', 'Not required', badge(SUP_TYPES[supTypeOf(c.party)][0], 'gray'), 'Only manufacturers are asked for a CMRT')
+    : !c.st?.cmrt_status ? tile('Conflict minerals form (CMRT)', 'None on file', badge('Request one', 'red'), '')
     : c.st.cmrt_expired ? tile('Conflict minerals form (CMRT)', 'Expired', badge('Renew', 'red'), 'ended ' + fmt(c.st.valid_until))
     : left !== null && left <= 30 ? tile('Conflict minerals form (CMRT)', `Expires in ${left} day${left === 1 ? '' : 's'}`, badge('Renew soon', 'amber'), 'valid until ' + fmt(c.st.valid_until))
     : tile('Conflict minerals form (CMRT)', c.st.cmrt_status === 'received' ? 'Awaiting review' : 'Current', badge(c.st.cmrt_status === 'accepted_with_gaps' ? 'Accepted with gaps' : c.st.cmrt_status === 'received' ? 'Review it' : 'In good standing', c.st.cmrt_status === 'accepted' ? 'green' : 'amber'), c.st.valid_until ? 'valid until ' + fmt(c.st.valid_until) : '');
@@ -875,7 +926,7 @@ async function renderSupplier() {
     body = card('History', rows.length ? rows.map((r) => `<div class="px-4 py-3 border-t border-slate-100 first:border-t-0 text-sm"><div class="flex flex-wrap items-center gap-2"><b>${esc(auditWhen(r.at))}</b><span class="text-slate-500">${esc(auditWho(r))}</span>${badge(AUD_ACT[r.action] || r.action, r.action === 'delete' ? 'red' : r.action === 'update' ? 'amber' : 'gray')}<span class="text-slate-500">${esc(AUD_AREA[r.table_name] || r.table_name)}</span></div><div class="text-slate-600 mt-0.5">${esc(auditSummary(r))}</div></div>`).join('') + `<div class="px-4 py-3 border-t border-slate-200 text-xs text-slate-500">The latest 25 changes. The full record is under Records › Audit log.</div>` : none('No recorded changes yet.'));
   }
   shell(`<div class="text-xs text-slate-500 mb-2">${btn('Suppliers', 'nav', { v: 'suppliers' }, 'ghost').replace('px-3 py-1.5', 'px-2 py-0.5')}</div>
-    <div class="flex flex-wrap items-center gap-3"><h1 class="text-2xl font-semibold">${esc(name)}</h1>${next.tone === 'green' ? badge('In good standing', 'green') : badge('Action needed', next.tone === 'red' ? 'red' : 'amber')}${c.party.is_active === false ? badge('Inactive', 'gray') : ''}<span class="text-sm text-slate-500">${esc(c.party.country || '')} · ${c.skus.filter((k) => k.status === 'active').length} active products</span>
+    <div class="flex flex-wrap items-center gap-3"><h1 class="text-2xl font-semibold">${esc(name)}</h1>${next.tone === 'green' ? badge('In good standing', 'green') : badge('Action needed', next.tone === 'red' ? 'red' : 'amber')}${c.party.is_active === false ? badge('Inactive', 'gray') : ''}<span class="text-sm text-slate-500">${esc(c.party.country || '')} · ${SUP_TYPES[supTypeOf(c.party)][0]}${c.party.supplier_group ? ' · ' + esc(c.party.supplier_group) : ''}${FEAT.trade ? ` · ${c.skus.filter((k) => k.status === 'active').length} active products (SKUs)` : ''}</span>
       <div class="ml-auto flex flex-wrap gap-2">${btn('Edit', 'editSupplier', { id }, 'ghost')}${btn('Upload CMRT', 'uploadCmrt', { id, name }, 'ghost')}${btn('Request documents', 'reqDocs', { id, name })}</div></div>
     <p class="mt-3 text-sm text-slate-500">Everything about this supplier. Expected: a contact on file, a current conflict minerals form with no flagged smelters, no overdue requests${FEAT.screening ? ' and a clear restricted party screening' : ''}. The Next step box shows what to do first.</p>
     <div class="mt-3 grid gap-3 sm:grid-cols-2 xl:grid-cols-4">${cmrtTile}${smTile}${FEAT.screening ? scrTile : ''}${reqTile}</div>
@@ -1007,7 +1058,7 @@ async function renderOwnership() {
 }
 
 // ---- actions -----------------------------------------------------------------
-const cmrtBadge = (s) => !s.cmrt_status ? badge('No CMRT', 'red') : s.cmrt_expired ? badge('Expired', 'red') : s.cmrt_status === 'received' ? badge('Awaiting review', 'amber') : s.cmrt_status === 'accepted_with_gaps' ? badge('Accepted with gaps', 'amber') : badge('Current', 'green');
+const cmrtBadge = (s) => !s.cmrt_status ? (s.cmrt_required === false ? badge('Not required', 'gray') : badge('No CMRT', 'red')) : s.cmrt_expired ? badge('Expired', 'red') : s.cmrt_status === 'received' ? badge('Awaiting review', 'amber') : s.cmrt_status === 'accepted_with_gaps' ? badge('Accepted with gaps', 'amber') : badge('Current', 'green');
 function splitCsv(line) {
   const out = []; let cur = '', q = false;
   for (const ch of line) { if (ch === '"') q = !q; else if (ch === ',' && !q) { out.push(cur.trim()); cur = ''; } else cur += ch; }
@@ -2560,10 +2611,11 @@ const actions = {
   govRefresh: () => { renderGovData(); refreshBell(true); },
   govRowMenu: ({ code }) => { const r = (govRows.find((x) => x.r.code === code) || {}).r || {}; popMenu('gov' + code, `[data-a="govRowMenu"][data-code="${code}"]`, `<button data-a="govGo" data-code="${esc(code)}" role="menuitem" class="flex w-full items-center gap-2 px-4 py-2.5 text-left text-sm hover:bg-slate-100 ${r.url ? 'rounded-t-xl' : 'rounded-xl'}">${ico('info')}Details${r.is_auto ? '' : ' and record a check'}</button>${r.url ? `<a href="${esc(r.url)}" target="_blank" rel="noopener" role="menuitem" class="flex w-full items-center gap-2 rounded-b-xl px-4 py-2.5 text-left text-sm hover:bg-slate-100">${ico('eye')}Open the source</a>` : ''}`, 224); },
   govGo: ({ code }) => { closeNavMenu(); dataCheckModal(code); },
-  supCard: ({ k }) => { const on = supCardOn(k); supF.st.clear(); supF.is.clear(); supF.yr.clear(); if (k && !on) (k === 'ok' ? supF.st : supF.is).add(k); supMs = null; supF.page = 1; paintSup(); },
+  supCard: ({ k }) => { const on = supCardOn(k); supF.st.clear(); supF.is.clear(); supF.yr.clear(); supF.ty.clear(); supF.gr.clear(); if (k && !on) (k === 'ok' ? supF.st : supF.is).add(k); supMs = null; supF.page = 1; paintSup(); },
   supMsOpen: ({ g }) => { supMs = supMs === g ? null : g; paintSup(); },
   supMsPick: ({ g, k }) => { const set = supF[g]; if (!k) set.clear(); else if (set.has(k)) set.delete(k); else set.add(k); supF.page = 1; paintSup(); },
-  supClear: () => { supF.q = ''; supF.st.clear(); supF.is.clear(); supF.yr.clear(); supMs = null; supF.page = 1; const q = document.getElementById('supQ'); if (q) q.value = ''; paintSup(); },
+  supClear: () => { supF.q = ''; supF.st.clear(); supF.is.clear(); supF.yr.clear(); supF.ty.clear(); supF.gr.clear(); supMs = null; supF.page = 1; const q = document.getElementById('supQ'); if (q) q.value = ''; paintSup(); },
+  supGroupToggle: () => { supGrouped = !supGrouped; supF.page = 1; savePref('sup_grouped', supGrouped); paintSup(); },
   supSort: () => { supF.sort = supF.sort === 'asc' ? 'desc' : 'asc'; paintSup(); },
   supPage: ({ p }) => { supF.page = Number(p); paintSup(); },
   supExport: () => exportSuppliers().catch((e) => toast(e.message || 'Export failed')),
@@ -2726,26 +2778,31 @@ const actions = {
       <input id="lkU" readonly value="${esc(url)}" class="mt-3 w-full rounded-lg border border-slate-300 p-2 text-xs font-mono">
       <div class="mt-4 flex justify-end gap-2">${btn('Copy', 'copy')}${btn('Done', 'close', {}, 'ghost')}</div>`);
   },
-  addSupplier: () => modal(`<h3 class="text-lg font-semibold">Add supplier</h3>
+  addSupplier: async () => {
+    const groups = await supGroupNames();
+    modal(`<h3 class="text-lg font-semibold">Add supplier</h3>
     <label class="block mt-3 text-sm">Company name<input id="sName" class="mt-1 w-full rounded-lg border border-slate-300 p-2"></label>
     <label class="block mt-3 text-sm">Country (2-letter code, e.g. DE)<input id="sCountry" maxlength="2" class="mt-1 w-full rounded-lg border border-slate-300 p-2 uppercase"></label>
-    <p id="fErr" class="text-xs text-red-600 mt-2 h-4"></p>
-    <div class="mt-3 flex justify-end gap-2">${btn('Cancel', 'close', {}, 'ghost')}${btn('Save', 'saveSupplier')}</div>`),
+    ${supTypeGroupFields('manufacturer', '', groups, true)}
+    <p id="fErr" class="text-xs text-red-600 mt-2 min-h-4"></p>
+    <div class="mt-3 flex justify-end gap-2">${btn('Cancel', 'close', {}, 'ghost')}${btn('Save', 'saveSupplier')}</div>`);
+  },
   saveSupplier: async () => {
     const name = $('#sName').value.trim(), c = $('#sCountry').value.trim().toUpperCase();
     if (!name) return ($('#fErr').textContent = 'Enter the company name.');
     if (c && !/^[A-Z]{2}$/.test(c)) return ($('#fErr').textContent = 'Country must be a 2-letter code, or leave it blank.');
-    const { error } = await sb.from('parties').insert({ name, country: c || null, roles: ['supplier'] });
-    if (error) return ($('#fErr').textContent = error.message);
+    const { error } = await sb.from('parties').insert({ name, country: c || null, roles: ['supplier'], supplier_type: $('#sType').value, supplier_group: $('#sGroup').value.trim() || null });
+    if (error) return ($('#fErr').textContent = needPart17(error));
     closeModal(); toast('Supplier added'); route();
   },
   editSupplier: async ({ id }) => {
-    const [r, ct] = await Promise.all([sb.from('parties').select('id,name,country,address_line,city,postal_code,website,notes,is_active').eq('id', id).single(),
+    const [r, groups, ct] = await Promise.all([sb.from('parties').select('*').eq('id', id).single(), supGroupNames(),
       sb.from('party_contacts').select('id,name,email,phone,job_title').eq('party_id', id).eq('is_active', true).order('created_at', { ascending: false }).limit(1)]);
     if (r.error) return toast(r.error.message);
     const c = r.data, k = (ct.data || [])[0];
     modal(`<h3 class="text-lg font-semibold">Edit supplier</h3>
       <label class="block mt-3 text-sm">Company name<input id="sName" value="${esc(c.name)}" class="${inp}"></label>
+      ${supTypeGroupFields(supTypeOf(c), c.supplier_group || '', groups, 'supplier_type' in c)}
       <div class="grid grid-cols-2 gap-x-4"><label class="block mt-3 text-sm">Country (2 letters)<input id="sCountry" maxlength="2" value="${esc(c.country || '')}" class="${inp} uppercase"></label>
       <label class="block mt-3 text-sm">Website<input id="sWeb" value="${esc(c.website || '')}" class="${inp}"></label></div>
       <label class="block mt-3 text-sm">Address<input id="sAddr" value="${esc(c.address_line || '')}" class="${inp}"></label>
@@ -2765,8 +2822,10 @@ const actions = {
     const v = (i) => $(i).value.trim() || null;
     const cn = v('#cName'), ce = v('#cEmail');
     if ((cn || ce) && !(cn && ce)) return ($('#fErr').textContent = 'A contact needs both a name and an email (or leave both blank).');
-    const { error } = await sb.from('parties').update({ name, country: c || null, website: v('#sWeb'), address_line: v('#sAddr'), city: v('#sCity'), postal_code: v('#sPost'), notes: v('#sNotes') }).eq('id', id);
-    if (error) return ($('#fErr').textContent = error.message);
+    const upd = { name, country: c || null, website: v('#sWeb'), address_line: v('#sAddr'), city: v('#sCity'), postal_code: v('#sPost'), notes: v('#sNotes') };
+    if ($('#sType')) { upd.supplier_type = $('#sType').value; upd.supplier_group = v('#sGroup'); }
+    const { error } = await sb.from('parties').update(upd).eq('id', id);
+    if (error) return ($('#fErr').textContent = needPart17(error));
     if (cn) {
       const row = { name: cn, email: ce, phone: v('#cPhone'), job_title: v('#cTitle') };
       const ce2 = cid ? await sb.from('party_contacts').update(row).eq('id', cid) : await sb.from('party_contacts').insert({ party_id: id, ...row });
@@ -2912,12 +2971,51 @@ document.addEventListener('click', (e) => { const b = e.target.closest('[data-a]
 document.addEventListener('change', (e) => { if (e.target.id === 'rqType') { const s = $('#rqSub'); if (s && !s.dataset.t) s.value = `${new Date().getFullYear()} ${actions.rq.types.find((x) => x.code === e.target.value)?.name || ''}`; } });
 document.addEventListener('input', (e) => { if (e.target.id === 'rqSub') e.target.dataset.t = '1'; if (e.target.id === 'dashQ') { dashQ = e.target.value; paintDashList(); } });
 document.addEventListener('change', (e) => {
+  if (e.target.id === 'supSize') { supPageSize = Number(e.target.value); supF.page = 1; savePref('sup_page_size', supPageSize); paintSup(); }
   if (e.target.id === 'ofGov') { const b = $('#ofGovBox'); if (b) b.classList.toggle('hidden', !e.target.checked); }
   if (e.target.dataset && e.target.dataset.rule) sb.from('order_check_rules').update({ level: e.target.value, updated_at: new Date().toISOString() }).eq('item', e.target.dataset.rule).then((r) => toast(r.error ? r.error.message : 'Saved'));
 });
 
 // ---- boot & auth ---------------------------------------------------------------
-function route() { if (OLD_VIEWS.includes(view) || !viewAllowed(view)) { view = 'today'; tradeTab = 'orders'; } ({ features: renderFeatures, organization: renderOrganization, users: renderUsers, ownership: renderOwnership, customer: renderCustomer, today: renderToday, suppliers: renderSuppliers, supplier: renderSupplier, skus: renderSkus, requests: renderRequests, minerals: renderMinerals, screening: renderScreening, trade: renderTrade, review: renderReview, audit: renderAudit, govdata: renderGovData })[view](); }
+function route() { if (OLD_VIEWS.includes(view) || !viewAllowed(view)) { view = 'today'; tradeTab = 'orders'; } return ({ features: renderFeatures, organization: renderOrganization, users: renderUsers, ownership: renderOwnership, customer: renderCustomer, today: renderToday, suppliers: renderSuppliers, supplier: renderSupplier, skus: renderSkus, requests: renderRequests, minerals: renderMinerals, screening: renderScreening, trade: renderTrade, review: renderReview, audit: renderAudit, govdata: renderGovData })[view](); }
+
+// ---- live updates: when anyone changes data, this session refreshes by itself (database part 17 publishes the tables) ----
+const LIVE_TABLES = ['parties', 'party_contacts', 'documents', 'requests', 'cmrt_declarations', 'cmrt_smelters', 'cases', 'skus', 'app_settings', 'screening_hits', 'transactions', 'classifications', 'end_user_statements', 'ownership_submissions', 'profiles'];
+const liveDotHtml = () => `<span id="liveDot" title="${live.ok ? 'Live updates are on: changes made by colleagues appear here by themselves.' : 'Live updates are not connected. Run database part 17 and reload the page.'}" class="inline-block h-2.5 w-2.5 rounded-full ${live.ok ? 'bg-emerald-500' : 'bg-slate-300'}"></span>`;
+function liveDot() { const d = document.getElementById('liveDot'); if (d) d.outerHTML = liveDotHtml(); }
+function startLive() {
+  if (live.ch || !sb || !user) return;
+  try {
+    let ch = sb.channel('compliance-live');
+    for (const t of LIVE_TABLES) ch = ch.on('postgres_changes', { event: '*', schema: 'compliance', table: t }, () => liveEvent(t));
+    live.ch = ch.subscribe((st) => { live.ok = st === 'SUBSCRIBED'; liveDot(); });
+  } catch (e) { console.warn('Live updates are not available', e); }
+}
+function stopLive() {
+  if (live.ch) { try { sb.removeChannel(live.ch); } catch (e) { /* ignore */ } }
+  live.ch = null; live.ok = false; clearTimeout(live.timer); live.timer = null; live.tables.clear();
+}
+function liveEvent(table) { live.tables.add(table); clearTimeout(live.timer); live.timer = setTimeout(liveFlush, 1000); }
+async function liveFlush() {
+  live.timer = null;
+  if (live.running || !live.tables.size) return;
+  if (document.hidden) { live.stale = true; return; }
+  // Do not disturb someone who is in the middle of something: an open dialog or menu, or typing.
+  if (document.getElementById('dlg')?.open || document.getElementById('navmenu') || supMs || Date.now() - live.lastInput < 4000) { live.timer = setTimeout(liveFlush, 2500); return; }
+  if (!user || ['audit', 'govdata'].includes(view)) { live.tables.clear(); return; }
+  live.running = true; live.stale = false;
+  const tbs = [...live.tables], y = window.scrollY; live.tables.clear();
+  try {
+    live.quiet = true;
+    if (tbs.includes('app_settings')) await loadFeatures();
+    await route();
+    window.scrollTo(0, y);
+  } catch (e) { console.warn('Live refresh failed', e); }
+  live.quiet = false; live.running = false;
+  if (live.tables.size) live.timer = setTimeout(liveFlush, 1500);
+}
+document.addEventListener('input', () => { live.lastInput = Date.now(); });
+document.addEventListener('visibilitychange', () => { if (!document.hidden && live.stale) { live.tables.add('*'); liveFlush(); } });
 
 function loginScreen(msg = '') {
   $('#app').innerHTML = `<div class="min-h-screen grid place-items-center p-4"><form id="lf" class="w-full max-w-sm rounded-2xl bg-white border border-slate-200 shadow-sm p-8">
@@ -2973,7 +3071,7 @@ function resetScreen(step, email = '', msg = '', note = '') {
 
 async function afterAuth(session) {
   if (resetting) return;
-  if (!session) return loginScreen();
+  if (!session) { stopLive(); return loginScreen(); }
   user = session.user;
   const { data, error } = await sb.from('profiles').select('*').eq('id', user.id).maybeSingle();
   if (error) {
@@ -2986,7 +3084,9 @@ async function afterAuth(session) {
     return;
   }
   await loadFeatures();
+  await loadPrefs();
   route();
+  startLive();
 }
 
 if (!CFG.url || !CFG.key) {
