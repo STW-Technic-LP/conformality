@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="version" content="1.21.3">
+<meta name="version" content="1.22.1">
 <title>Conformality User Guide</title>
 <link rel="icon" href="./favicon.svg" type="image/svg+xml">
 <link rel="icon" href="./favicon.ico" sizes="48x48">
@@ -60,6 +60,7 @@
   <a href="#today">Dashboard</a>
   <a href="#suppliers">Suppliers</a>
   <a href="#requests">Document requests</a>
+  <a href="#uploadcmrt">Upload a CMRT</a>
   <a href="#minerals">CMRT check</a>
   <a href="#review">Documents</a>
   <a href="#portal">Supplier portal</a>
@@ -80,7 +81,7 @@
 
 <main>
 <h1>Conformality User Guide</h1>
-<p style="color:var(--muted);font-size:.9rem;margin:0 0 12px">Guide version 1.21.3 · Updated 12 Nov 2026 · Applies to app version 1.21.3 (shown next to the name in the app's top bar) · <a href="./index.html" style="color:inherit">Open the app</a></p>
+<p style="color:var(--muted);font-size:.9rem;margin:0 0 12px">Guide version 1.22.1 · Updated 8 Dec 2026 · Applies to app version 1.22.1 (shown next to the name in the app's top bar) · <a href="./index.html" style="color:inherit">Open the app</a></p>
 <p class="lead">Conformality is our in-house tool for proving that we know who our suppliers and customers are, what we sell, and where it goes. It collects evidence, flags problems, records who decided what, and keeps the history so it can be shown to an auditor or customer.</p>
 
 <div class="warn"><b>Important.</b> This tool organizes work and records decisions. It does not give legal advice and it does not decide whether an export licence is required. When a result is unclear, or a match is confirmed, involve your compliance lead or legal counsel.</div>
@@ -236,6 +237,7 @@
 <ul>
   <li><b>Four tiles</b> at the top: the conflict minerals form (and when it expires), smelters flagged, restricted party screening, and open requests.</li>
   <li><b>Next step</b> banner: the single most useful thing to do now, with a button. The order it checks: documents waiting for review, flagged smelters, screening matches, no contact on file, missing or expired conflict minerals form, overdue requests, a form expiring within 30 days, and never screened. If none apply it says nothing is needed.</li>
+  <li><b>Buttons at the top right:</b> <span class="btn">Edit</span>, <span class="btn">Upload CMRT</span> (see <a href="#uploadcmrt">Uploading a CMRT for a supplier</a>) and <span class="btn">Request documents</span>.</li>
   <li><b>Tabs:</b> Overview, Documents &amp; requests (accept or reject uploads, send reminders), Smelters (open the checked declarations), Products (SKUs, only when Trade compliance is on), Contacts and History (the latest changes; the full record is in Records &gt; Audit log).</li>
 </ul>
 <div class="purpose"><b>Purpose</b>The master list of the companies we buy from, with the status of their conflict minerals paperwork at a glance.</div>
@@ -255,7 +257,7 @@
   <li><span class="btn">Import suppliers</span> adds or updates many suppliers from a CSV file. A preview shows how many are new, how many will be updated and which rows are skipped (and why) before anything is saved. The <b>...</b> button at the top right holds <span class="btn">Export suppliers (CSV)</span>, which downloads all suppliers with their first active contact in the same columns so you can edit the file and import it back, and <span class="btn">Screen all parties</span> (when screening is on).</li>
   <li><b>Cards</b> across the top: <b>Total suppliers</b>, <b>Compliant</b> (with its share of all suppliers), <b>Missing CMRT</b> (with its share), <b>Smelter reviews</b> and <b>Open requests</b>. Click a card to show only those suppliers; click it again to show everyone. The Compliant percentage can differ from the Dashboard's, because here a supplier with an open screening match is not compliant.</li>
   <li><b>Filters, one row:</b> <b>Search</b>, <b>Compliance status</b>, <b>Issue type</b> and <b>CMRT year</b> (the reporting years found in the suppliers' declarations). Each drop-down is a checklist, so you can tick <b>several</b> choices at once (a supplier shows if it matches any of them); every choice has an icon and a count, the list stays open while you tick, <b>Clear selection</b> resets that one, and clicking elsewhere closes it. <b>Clear filters</b> resets everything. The list shows 10 suppliers a page; use the page buttons under the table.</li>
-  <li>The <b>next action button</b> on each row does the most useful next thing (see the table above). The <b>...</b> button on a row offers <span class="btn">Open supplier</span> and <span class="btn">Edit</span>. Edit fixes a name, country, address or notes, and holds the supplier's single contact (name, email, optional phone and job title). A supplier can only be asked for documents once it has a contact. Inside it, <b>Deactivate</b> hides a supplier you no longer use (nothing is deleted, and it stops being re-screened), and an admin can <b>Merge into another...</b>.</li>
+  <li>The <b>next action button</b> on each row does the most useful next thing (see the table above). Click the supplier's name to open its page. The <b>...</b> button on a row offers <span class="btn">Edit</span>, which fixes a name, country, address or notes, and holds the supplier's single contact (name, email, optional phone and job title). A supplier can only be asked for documents once it has a contact. Inside it, <b>Deactivate</b> hides a supplier you no longer use (nothing is deleted, and it stops being re-screened), and an admin can <b>Merge into another...</b>.</li>
 </ul>
 
 <h3>Fixing a duplicate or misnamed supplier</h3>
@@ -266,12 +268,21 @@
   <li>Merge is blocked if the wrong supplier has screening matches still waiting for a decision. Decide them on the supplier's Screening tab first. It needs database part 13.</li>
 </ul>
 
+<h3 id="uploadcmrt">Uploading a CMRT for a supplier</h3>
+<p>Sometimes a supplier sends the conflict minerals form by email or another way instead of using their private link. Open the supplier's page and click <span class="btn">Upload CMRT</span>. Choose the Excel file, optionally enter the date on the form and a note (for example "sent by email on 3 Dec"), and press <b>Upload</b>. If the supplier has an open request, you can pick it from <b>Mark this request as received</b> and it is closed out for you.</p>
+<ul>
+  <li>The form is saved like any other upload: it appears on the supplier's <b>Documents &amp; requests</b> tab as <i>Waiting for review</i> and on the Dashboard, and still needs someone to read it (<span class="btn">Read &amp; check smelters</span>, offered right after the upload) and then accept, accept with gaps or reject it.</li>
+  <li><b>The record says an internal user uploaded it, not the supplier.</b> The document's source is <i>Uploaded by an internal user</i> (the list shows "uploaded internally"), its note names you, and the Audit log entry shows your email and the wording "Uploaded by an internal user (your email), not by the supplier". Forms the supplier uploads themselves show as received from the supplier portal.</li>
+  <li>This is for conflict minerals forms only. Other documents are still requested through the supplier portal.</li>
+</ul>
+
 <h2 id="requests">Document requests <small>(supplier page &gt; Documents &amp; requests)</small></h2>
 <div class="purpose"><b>Purpose</b>Tracks every document we have asked a supplier for, so nothing is forgotten and there is a record that we asked.</div>
 <div class="example"><b class="l">Example (made-up names)</b>You need Brightline's declaration for this year. You create a request, send the private link, and Brightline uploads the form without needing an account. Two weeks pass with no reply, so the request turns <i>Overdue</i> and appears on the Dashboard. You press Remind. Months later a customer asks "did you ever ask them?" and the request history is your proof.</div>
 <div class="flow"><span>Suppliers → Request documents</span><i>→</i><span>App creates a private upload link</span><i>→</i><span>You email the link</span><i>→</i><span>Supplier uploads</span><i>→</i><span>You review it</span></div>
 <ul>
   <li><b>Creating a request</b> logs it as sent and generates a private link for the supplier. <b>The app does not send email itself.</b> It opens a pre-written email draft in your mail program, or you can copy the link. The link is shown only once, so copy or send it right away. You can start a request from the supplier's page, from <span class="btn">Request documents</span> on the Suppliers list, or from the Dashboard (<span class="btn">Request CMRT</span> or <span class="btn">Request missing CMRTs</span>).</li>
+  <li>Each request shows the <b>date and time it was sent</b>, its due date and the last reminder. The same sent time is a column on the Open document requests list.</li>
   <li><span class="btn">Remind</span> makes a fresh link and a reminder email draft.</li>
   <li><span class="btn">Close</span> ends a request with an outcome (fulfilled, not applicable, supplier declined, no response escalated, other). Anything other than "fulfilled" needs a note.</li>
   <li>Status: <span class="b a">Sent</span>, <span class="b a">Reminded</span>, <span class="b r">Overdue</span> (past the due date), <span class="b g">Received</span>.</li>
@@ -325,12 +336,12 @@
   <tr><td><span class="b r">Reject</span></td><td>Unusable. The supplier will need to send another.</td></tr>
 </table>
 <h3>Ownership forms <small>(supplier page &gt; Screening)</small></h3>
-<p>Suppliers can certify who owns them. Ownership matters because sanctions rules (for example OFAC's "50 percent rule") can apply to a company owned by listed parties even when the company itself is not listed. Review the named owners, then <span class="btn">Accept &amp; screen owners</span> (the owners are added and screened) or <span class="btn">Send back</span>.</p>
+<p><i>The supplier portal does not currently show the ownership section, so suppliers cannot submit new ownership forms; any already submitted still appear here.</i> Suppliers can certify who owns them. Ownership matters because sanctions rules (for example OFAC's "50 percent rule") can apply to a company owned by listed parties even when the company itself is not listed. Review the named owners, then <span class="btn">Accept &amp; screen owners</span> (the owners are added and screened) or <span class="btn">Send back</span>.</p>
 
 <h2 id="portal">The supplier portal (what suppliers see)</h2>
 <div class="purpose"><b>Purpose</b>A simple page where suppliers upload what we asked for, without needing an account or password.</div>
 <ul>
-  <li>The supplier opens the private link you sent, sees what is requested, and uploads the file. Some requests also ask them to certify ownership.</li>
+  <li>The supplier opens the private link you sent, sees what is requested, and uploads the file. The ownership and parent companies section is switched off for now, so suppliers see only their requests and the upload box.</li>
   <li>Links expire. Each is tied to one supplier and one request. If a link expires or is lost, use <span class="btn">Remind</span> on Requests to make a fresh one.</li>
   <li>Uploads appear in <b>Review</b>. Suppliers see only their own request, never other data in the app.</li>
 </ul>
@@ -360,6 +371,7 @@
   <li>The table shows <b>50 events per page</b>, loaded one page at a time so the page opens quickly however large the log grows. Under the table, <b>First</b> and <b>Previous</b> buttons, page numbers with <b>...</b> before the last page (for example 1 2 3 4 5 ... 298), and <b>Next</b> and <b>Last</b> buttons. The line at the left says which events you are seeing and how many match in all.</li>
   <li>The badge at the top (<span class="b g">Integrity verified</span>) means the chain of entries checks out. <span class="b r">Integrity problem</span> means an entry was altered or removed, so tell your admin immediately.</li>
   <li><span class="btn">Export CSV</span> for the full set and <span class="btn">Print / save as PDF</span> for a formatted report; both follow your current filters.</li>
+  <li>Document entries say where the file came from: <i>Uploaded by an internal user (email)</i> for files staff added, or <i>Received from the supplier through the portal</i> for files a supplier sent.</li>
   <li>Entries cannot be edited or deleted by anyone through the app.</li>
 </ul>
 
@@ -623,6 +635,8 @@ MLN-1234,EAR,7A994,9031.80.8085,US,supplier_stated,Per supplier classification l
 <h2 id="versions">Version history</h2>
 <table>
   <tr><th style="width:14%">Version</th><th style="width:16%">Date</th><th>Change</th></tr>
+  <tr><td>1.22.1</td><td>8 Dec 2026</td><td>Applies to app 1.22.1 and portal 1.1.2. The Suppliers row menu holds only Edit (click the name to open a supplier). Requests show the date and time they were sent. The supplier portal no longer shows the ownership section. No database change.</td></tr>
+  <tr><td>1.22.0</td><td>8 Dec 2026</td><td>Applies to app 1.22.0. New <b>Upload CMRT</b> button on the supplier page for a form that arrived by email or another way. It is recorded as uploaded by the signed-in internal user, not the supplier, in the document and the Audit log, and can close an open request. No database change.</td></tr>
   <tr><td>1.21.3</td><td>12 Nov 2026</td><td>Applies to app 1.21.3 and database part 16 (re-run it). Audit log: the card numbers come from a single database call and the list no longer counts rows, so the page opens much faster.</td></tr>
   <tr><td>1.21.2</td><td>12 Nov 2026</td><td>Applies to app 1.21.2 and database part 16. Audit log: totals are estimated when the log is large, and the cards and integrity check load after the table, to avoid database time-outs. Part 16 adds indexes on the audit log.</td></tr>
   <tr><td>1.21.1</td><td>12 Nov 2026</td><td>Applies to app 1.21.1. Audit log: 50 events a page, loaded one page at a time, with first, previous, page numbers, ..., last, next and end buttons. Filters, search and sorting now run in the database.</td></tr>
@@ -676,7 +690,7 @@ MLN-1234,EAR,7A994,9031.80.8085,US,supplier_stated,Per supplier classification l
   <tr><td>1.1.0</td><td>22 Oct 2026</td><td>Adds end user statements (online signing or upload), the order file (checklist, licence determination, government-contract flags, download), shipment-check levels and the Rules tab (renamed from Destinations), new document types, and database part 10. Documents the starting assumptions.</td></tr>
   <tr><td>1.0.0</td><td>16 Oct 2026</td><td>First versioned release. Covers the app through the trade compliance and screening speed updates (database parts 1–9). The app, portal and this guide are versioned separately; each increases with every revision.</td></tr>
 </table>
-<p style="color:var(--muted);font-size:.9rem;margin-top:24px">Conformality user guide v1.21.3</p>
+<p style="color:var(--muted);font-size:.9rem;margin-top:24px">Conformality user guide v1.22.1</p>
 </main>
 </div>
 </body>
