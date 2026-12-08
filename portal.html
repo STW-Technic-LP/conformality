@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="robots" content="noindex,nofollow">
-<meta name="version" content="1.1.1">
+<meta name="version" content="1.1.2">
 <title>Supplier Compliance Portal</title>
 <link rel="icon" href="./favicon.svg" type="image/svg+xml">
 <link rel="icon" href="./favicon.ico" sizes="48x48">
@@ -20,11 +20,13 @@
 
 <script>
 // ---- VERSION: increase with every revision ----
+// 1.1.2  The ownership and parent companies section is hidden for now (suppliers only see requests and upload). The code is kept, switched off by SHOW_OWNERSHIP.
 // 1.1.1  Added the favicon and home-screen icons.
 // 1.1.0  Customers can read and sign an end user statement (new link type).
 // 1.0.0  First versioned release.
-const PORTAL_VERSION = '1.1.1';
+const PORTAL_VERSION = '1.1.2';
 // ---- CONFIG: same Supabase values as the internal app ------------------------
+const SHOW_OWNERSHIP = false;   // set to true to show the ownership and parent companies section again
 const CFG = { url: 'https://lkufvkqwkzsdfzempnos.supabase.co', key: 'sb_publishable_cmqTBziOxl4Gy-QCQya6zQ_bTxVsPoT' };
 // -------------------------------------------------------------------------------
 const $ = (s) => document.querySelector(s);
@@ -80,7 +82,7 @@ function render() {
       <input id="files" type="file" multiple class="hidden"></label>
     <ul id="uploads" class="mt-3 space-y-1.5 text-sm">${results.map((r) => `<li class="flex gap-2 ${r.ok ? 'text-emerald-700' : r.ok === false ? 'text-red-600' : 'text-slate-500'}"><span>${r.ok ? '✓' : r.ok === false ? '✕' : '…'}</span><span class="truncate">${esc(r.name)}</span><span class="ml-auto shrink-0">${esc(r.msg)}</span></li>`).join('')}</ul>`)}
 
-  ${ownershipDone ? card(`${h2('Ownership statement')}<p class="mt-3 text-emerald-700 text-sm">✓ Thank you. Your ownership statement was received on ${fmt(ownershipDone)} and is awaiting review.</p>`) : card(`
+  ${!SHOW_OWNERSHIP ? '' : ownershipDone ? card(`${h2('Ownership statement')}<p class="mt-3 text-emerald-700 text-sm">✓ Thank you. Your ownership statement was received on ${fmt(ownershipDone)} and is awaiting review.</p>`) : card(`
     ${h2('Ownership and parent companies', `Please list every parent company and every owner holding ${esc(info.config.ownership_min_percent)}% or more, direct or indirect. This helps us meet sanctions and export-control requirements.`)}
     ${info.last_ownership ? `<p class="mt-2 text-xs text-slate-500">Last statement: ${esc(info.last_ownership.status.replace('_', ' '))}, ${fmt(info.last_ownership.submitted_at)}.</p>` : ''}
     <div class="grid sm:grid-cols-2 gap-3 mt-4">
