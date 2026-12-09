@@ -49,6 +49,7 @@ main div:has(>table){overflow-x:auto}
 // ---- VERSION: increase with every revision (also update the user guide's "applies to") ----
 // 1.11.0 Records shows just "Audit log" when trade compliance is off. Suppliers: Import and Export (CSV) and exception filters. Every page opens with a line saying what is expected.
 //        Every dialog has an X in its corner. Regulatory data: the "Where to update each one" section is gone; Load list is a button on the table row.
+// 1.24.3 Suppliers: the supplier page Next step now flags a CMRT accepted with gaps (the list already did). The list and Dashboard stop counting smelters already decided on (database part 19).
 // 1.24.2 Regulatory data: the form version row shows the issue date beside the current version.
 // 1.24.1 Regulatory data: the template version and release date are now read from the last row of the Revision sheet (REVISION column B, RELEASE DATE column D) instead of the "1.0" in the form itself.
 // 1.24.0 Regulatory data: the Conflict minerals form version item now takes the template file (Upload template / Upload new version), reads the version number from it, keeps the file and its history, and shows the current version. The version is quoted in CMRT request emails, reminders and correction requests. Needs database part 18.
@@ -121,7 +122,7 @@ main div:has(>table){overflow-x:auto}
 //        government-contract flags (FAR Part 12 / TAA / BAA), shipment-check levels (Trade > Rules), order file download.
 //        Fixed: date-only values no longer show a day early in US time zones.
 // 1.0.0  First versioned release. Added the user guide link.
-const APP_VERSION = '1.24.2';
+const APP_VERSION = '1.24.3';
 // ---- CONFIG: paste your Supabase project values -------------------------------
 const CFG = {
   url: 'https://lkufvkqwkzsdfzempnos.supabase.co',                    // https://xxxx.supabase.co
@@ -961,6 +962,7 @@ function supNext(c) {
   if (FEAT.screening && ps && ps.open_hits > 0) return { tone: 'red', title: 'Resolve the screening matches', text: 'This supplier may match a restricted party list.', act: btn('Review matches', 'supTab', { v: 'screening' }) };
   if (!contacts.length) return { tone: 'amber', title: 'Add a contact', text: 'Requests go to a named person.', act: btn('Edit', 'editSupplier', { id }) };
   if (req && (!st?.cmrt_status || st.cmrt_expired)) return { tone: 'red', title: 'Request a conflict minerals form', text: st?.cmrt_status ? 'The last form has expired.' : 'No form on file yet.', act: btn('Request documents', 'reqDocs', { id, name }) };
+  if (st?.cmrt_status === 'accepted_with_gaps') return { tone: 'amber', title: 'CMRT accepted with gaps', text: 'The form was accepted with known gaps. Ask the supplier for a corrected form to clear this.', act: btn('Request documents', 'reqDocs', { id, name }) };
   if (overdue.length) return { tone: 'amber', title: `${overdue.length} request${overdue.length > 1 ? 's are' : ' is'} overdue`, text: 'Send a reminder.', act: btn('See requests', 'supTab', { v: 'docs' }) };
   if (req && left !== null && left <= 30) return { tone: 'amber', title: 'Ask for a renewed conflict minerals form', text: `The current form expires in ${left} day${left === 1 ? '' : 's'}.`, act: btn('Request documents', 'reqDocs', { id, name }) };
   if (FEAT.screening && ps && !ps.last_screened_at) return { tone: 'amber', title: 'Screen this supplier', text: 'Never screened against the restricted party lists.', act: btn('Screen now', 'screenNow', { id }) };
