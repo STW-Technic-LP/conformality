@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="version" content="1.24.0">
+<meta name="version" content="1.24.1">
 <title>Conformality User Guide</title>
 <link rel="icon" href="./favicon.svg" type="image/svg+xml">
 <link rel="icon" href="./favicon.ico" sizes="48x48">
@@ -81,7 +81,7 @@
 
 <main>
 <h1>Conformality User Guide</h1>
-<p style="color:var(--muted);font-size:.9rem;margin:0 0 12px">Guide version 1.24.0 · Updated 9 Dec 2026 · Applies to app version 1.24.0 (shown next to the name in the app's top bar) · <a href="./index.html" style="color:inherit">Open the app</a></p>
+<p style="color:var(--muted);font-size:.9rem;margin:0 0 12px">Guide version 1.24.1 · Updated 9 Dec 2026 · Applies to app version 1.24.1 (shown next to the name in the app's top bar) · <a href="./index.html" style="color:inherit">Open the app</a></p>
 <p class="lead">Conformality is our in-house tool for proving that we know who our suppliers and customers are, what we sell, and where it goes. It collects evidence, flags problems, records who decided what, and keeps the history so it can be shown to an auditor or customer.</p>
 
 <div class="warn"><b>Important.</b> This tool organizes work and records decisions. It does not give legal advice and it does not decide whether an export licence is required. When a result is unclear, or a match is confirmed, involve your compliance lead or legal counsel.</div>
@@ -234,7 +234,7 @@
 <p>Each recorded check keeps your name, the date and your note, and is included in the Audit page. The intervals above are starting assumptions; ask your database administrator to change them if your compliance lead prefers different ones. Until a manual item has been recorded for the first time it appears as a low-priority reminder rather than an urgent one.</p>
 
 <h3 id="tplversion">CMRT template version</h3>
-<p>On <b>Regulatory data</b>, the <i>Conflict minerals form version</i> row records which CMRT template we ask suppliers to use, not just that someone looked. Click <span class="btn">Upload template</span> (or <span class="btn">Upload new version</span>), choose the Excel file RMI publishes, and check the version number. The app reads the number from the file and fills it in; correct it if it is wrong. You can add the date RMI released it and a note. The file is kept, the row shows <i>Current: version X</i>, and older versions stay under <b>Earlier versions</b> with a <span class="btn">Download</span> button. Saving also records the yearly check, with your name and the date, in the Audit page.</p>
+<p>On <b>Regulatory data</b>, the <i>Conflict minerals form version</i> row records which CMRT template we ask suppliers to use, not just that someone looked. Click <span class="btn">Upload template</span> (or <span class="btn">Upload new version</span>), choose the Excel file RMI publishes, and check the version number. The app reads the newest entry on the file's <i>Revision</i> sheet (the last row under REVISION and RELEASE DATE) and fills in the version number and the release date; correct them if they are wrong. The "1.0" shown inside the form itself is not used. You can also add a note. The file is kept, the row shows <i>Current: version X</i>, and older versions stay under <b>Earlier versions</b> with a <span class="btn">Download</span> button. Saving also records the yearly check, with your name and the date, in the Audit page.</p>
 <p>If you check the RMI site and there is no newer version, press <span class="btn">No newer version</span>. That records the check and keeps the current version. The current version is the one quoted in CMRT request emails, reminders and correction requests (see Requests). Version numbers must be unique: to log another check of a version you already have, use <span class="btn">No newer version</span>. This needs database part 18; until it is run, the row keeps the old <span class="btn">I checked this</span> button.</p>
 
 <h2 id="suppliers">Suppliers <small>(top bar)</small></h2>
@@ -659,6 +659,7 @@ MLN-1234,EAR,7A994,9031.80.8085,US,supplier_stated,Per supplier classification l
 <h2 id="versions">Version history</h2>
 <table>
   <tr><th style="width:14%">Version</th><th style="width:16%">Date</th><th>Change</th></tr>
+  <tr><td>1.24.1</td><td>9 Dec 2026</td><td>Applies to app 1.24.1. The template version and release date are now read from the last row of the Revision sheet in the CMRT template, instead of the form's own "1.0". No database change.</td></tr>
   <tr><td>1.24.0</td><td>9 Dec 2026</td><td>Applies to app 1.24.0. Regulatory data: the Conflict minerals form version row now takes the CMRT template file and its version number, keeps a history, and records the yearly check. The current version is quoted in CMRT request emails, reminders and correction requests. Needs database part 18.</td></tr>
   <tr><td>1.23.2</td><td>9 Dec 2026</td><td>Applies to app 1.23.2. On the Dashboard, a smelter flags item now shows the supplier, the submitted CMRT file name and the date submitted, instead of "Smelter flags on 2026 CMRT". Opening the row shows the same three facts. No database change.</td></tr>
   <tr><td>1.23.1</td><td>8 Dec 2026</td><td>Applies to app 1.23.1. Supplier groups can be collapsed and expanded (one group, or Collapse all / Expand all). Each group heading adds up the open issues of its suppliers. Remembered per person. No database change.</td></tr>
@@ -718,7 +719,7 @@ MLN-1234,EAR,7A994,9031.80.8085,US,supplier_stated,Per supplier classification l
   <tr><td>1.1.0</td><td>22 Oct 2026</td><td>Adds end user statements (online signing or upload), the order file (checklist, licence determination, government-contract flags, download), shipment-check levels and the Rules tab (renamed from Destinations), new document types, and database part 10. Documents the starting assumptions.</td></tr>
   <tr><td>1.0.0</td><td>16 Oct 2026</td><td>First versioned release. Covers the app through the trade compliance and screening speed updates (database parts 1–9). The app, portal and this guide are versioned separately; each increases with every revision.</td></tr>
 </table>
-<p style="color:var(--muted);font-size:.9rem;margin-top:24px">Conformality user guide v1.24.0</p>
+<p style="color:var(--muted);font-size:.9rem;margin-top:24px">Conformality user guide v1.24.1</p>
 </main>
 </div>
 </body>
