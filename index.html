@@ -49,6 +49,8 @@ main div:has(>table){overflow-x:auto}
 // ---- VERSION: increase with every revision (also update the user guide's "applies to") ----
 // 1.11.0 Records shows just "Audit log" when trade compliance is off. Suppliers: Import and Export (CSV) and exception filters. Every page opens with a line saying what is expected.
 //        Every dialog has an X in its corner. Regulatory data: the "Where to update each one" section is gone; Load list is a button on the table row.
+// 1.24.0 Regulatory data: the Conflict minerals form version item now takes the template file (Upload template / Upload new version), reads the version number from it, keeps the file and its history, and shows the current version. The version is quoted in CMRT request emails, reminders and correction requests. Needs database part 18.
+// 1.23.2 Dashboard: a Smelter flags item now shows the supplier as its title, with the submitted CMRT file name and the date it was submitted beneath, instead of "Smelter flags on 2026 CMRT". No database change.
 // 1.23.1 Suppliers: groups can be collapsed and expanded (Collapse all / Expand all), and each group heading adds up its open issues. The choice is remembered per person. No database change.
 // 1.23.0 Live updates: when anyone changes data, open sessions refresh by themselves (a small dot beside the User guide link shows it is connected). Suppliers: rows per page (10, 25, 50, All) remembered per person;
 //        supplier Group (shown together on the list, nothing merged) and supplier Type (Manufacturer, Distributor, Internal); a CMRT is only required from manufacturers. Needs database part 17.
@@ -117,7 +119,7 @@ main div:has(>table){overflow-x:auto}
 //        government-contract flags (FAR Part 12 / TAA / BAA), shipment-check levels (Trade > Rules), order file download.
 //        Fixed: date-only values no longer show a day early in US time zones.
 // 1.0.0  First versioned release. Added the user guide link.
-const APP_VERSION = '1.23.1';
+const APP_VERSION = '1.24.0';
 // ---- CONFIG: paste your Supabase project values -------------------------------
 const CFG = {
   url: 'https://lkufvkqwkzsdfzempnos.supabase.co',                    // https://xxxx.supabase.co
@@ -421,6 +423,7 @@ function dashRowHtml(r) {
   const pid = g ? '' : w.party_id;
   const body = !open ? '' : `<div class="bg-slate-50 border-t border-slate-100 px-4 py-3 lg:pl-[3.75rem] text-sm text-slate-700">${g
     ? `<div class="divide-y divide-slate-200">${g.map((x) => `<div class="flex flex-wrap items-center gap-3 py-2"><span class="flex-1 min-w-0 font-medium truncate">${esc(dashName(x))}</span>${sevPill(x.severity)}${dBtn(dashAct(x))}</div>`).join('')}</div>`
+    : w.file_name ? `<dl class="grid gap-x-4 gap-y-1 sm:grid-cols-[7rem_1fr]"><dt class="text-slate-500">Supplier</dt><dd class="font-medium">${esc(w.supplier_name)}</dd><dt class="text-slate-500">Document</dt><dd>${esc(w.file_name)}</dd><dt class="text-slate-500">Submitted</dt><dd>${esc(w.submitted_at ? fmtDT(w.submitted_at) : '-')}</dd></dl>`
     : `<p>${esc(w.detail || '')}${w.due_on ? ' · due ' + esc(fmt(w.due_on)) : ''}</p>${pid ? `<p class="mt-1 text-slate-500">${esc(dashName(w))}</p>` : ''}`}</div>`;
   return `<div class="border-b border-slate-100 last:border-b-0"><div class="flex flex-wrap items-center gap-x-3 gap-y-2 px-3 py-3 ${DGRID}">
     <button data-a="dashToggle" data-i="${r.id}" aria-expanded="${open}" aria-label="${open ? 'Hide' : 'Show'} details" class="inline-flex h-8 w-8 items-center justify-center rounded-lg text-slate-900 hover:bg-slate-100">${ico(open ? 'chevu' : 'chevd', 'h-5 w-5')}</button>
@@ -491,16 +494,28 @@ function paintDash() {
       </section>
     </div>`);
 }
+// A "Smelter flags" item names the supplier, the CMRT file that was submitted and when, instead of a generic title.
+function smelterItem(w, decls, names) {
+  if (w.cat !== 'smr' || w.kind === 'cmrt_unread' || !w.party_id || !/smelter/i.test((w.title || '') + ' ' + (w.detail || '') + ' ' + (w.kind || ''))) return w;
+  const mine = decls.filter((d) => d.party_id === w.party_id); if (!mine.length) return w;
+  const yr = /\b(20\d\d)\b/.exec(w.title || ''), d = mine.find((x) => x.id === w.ref_id || x.document_id === w.ref_id)
+    || (yr && mine.find((x) => String(x.reporting_year) === yr[1])) || mine.slice().sort((a, b) => String(b.document?.created_at || '').localeCompare(String(a.document?.created_at || '')))[0];
+  const doc = d.document || {}, file = doc.file_name || String(doc.title || '').replace(/^CMRT - /, '') || 'CMRT';
+  return { ...w, supplier_name: names.get(w.party_id) || String(w.title || '').replace(/^[^:]*: /, ''), file_name: file, submitted_at: doc.created_at || null, smelter_orig_title: w.title,
+    title: names.get(w.party_id) || w.title, detail: file + (doc.created_at ? ' · submitted ' + fmt(doc.created_at) : '') };
+}
 async function renderToday() {
   loading();
-  const [wk, cd, cl, ss] = await Promise.all([sb.from('v_open_work').select('*'), sb.from('documents').select('id,title,status,party_id,party:parties!inner(name)').eq('party.is_active', true).eq('doc_type', 'cmrt').in('status', ['received', 'accepted', 'accepted_with_gaps']),
-    sb.from('cmrt_declarations').select('document_id'), sb.from('v_supplier_status').select('*')]);
+  const [wk, cd, cl, ss, dcl] = await Promise.all([sb.from('v_open_work').select('*'), sb.from('documents').select('id,title,status,party_id,party:parties!inner(name)').eq('party.is_active', true).eq('doc_type', 'cmrt').in('status', ['received', 'accepted', 'accepted_with_gaps']),
+    sb.from('cmrt_declarations').select('document_id'), sb.from('v_supplier_status').select('*'),
+    sb.from('cmrt_declarations').select('id,party_id,document_id,reporting_year,archived_at,document:documents(title,file_name,created_at)').is('archived_at', null)]);
   const { data, error } = wk;
   if (error) return fail(error);
   sb.from('v_data_currency').select('*').order('sort_order').then((cu) => { workCache = { ...(workCache || {}), cur: cu.error ? [] : curSort(cu.data) }; refreshBell(); });
   workCache = { at: Date.now(), rows: data, cur: (workCache && workCache.cur) || [] };
   const done = new Set(cl.error ? [] : cl.data.map((d) => d.document_id)), pend = cd.error || cl.error ? [] : cd.data.filter((d) => !done.has(d.id));
-  const items = data.map((w, i) => ({ ...w, uid: 'w' + i, cat: areaOf(w) }))
+  const names = new Map((ss.error ? [] : ss.data).map((x) => [x.party_id, x.name])), decls = dcl.error ? [] : dcl.data;
+  const items = data.map((w, i) => smelterItem({ ...w, uid: 'w' + i, cat: areaOf(w) }, decls, names))
     .concat(pend.map((d) => ({ uid: 'p' + d.id, kind: 'cmrt_unread', severity: 'medium', title: 'CMRT to read: ' + (d.party?.name || d.title), detail: d.title + ' · not read yet', party_id: d.party_id, doc_id: d.id, cat: 'smr' })));
   items.sort((a, b) => ORDER[a.severity] - ORDER[b.severity] || (a.due_on || '9').localeCompare(b.due_on || '9'));
   dash = { at: Date.now(), items, sup: ss.error ? null : ss.data, names: new Map((ss.error ? [] : ss.data).map((s) => [s.party_id, s.name])) };
@@ -522,10 +537,59 @@ function currencyPanel(rows, forceOpen) {
   return `<details class="rounded-xl bg-white border border-slate-200 mb-4" ${bad || forceOpen ? 'open' : ''}><summary class="cursor-pointer select-none p-4 flex items-center gap-3"><span class="font-medium">Data currency</span>${bad ? badge(bad + ' to update', 'amber') : badge('All current', 'green')}<span class="text-xs text-slate-500 ml-auto">Regulatory data and reviews</span></summary>
     <div class="px-4 pb-3 overflow-x-auto"><table class="w-full text-sm"><thead class="text-left text-slate-500 border-b border-slate-200"><tr><th class="py-2 pr-3">What</th><th class="py-2 pr-3">Last updated</th><th class="py-2 pr-3">Next due</th><th class="py-2 pr-3">Status</th><th></th></tr></thead><tbody class="divide-y divide-slate-100">${rows.map(row).join('')}</tbody></table></div></details>`;
 }
+// ---- CMRT template versions (the template file we ask suppliers to use) --------------------------
+let cmrtTpl;   // undefined = not loaded yet, false = database part 18 not installed, null = none recorded, object = the current version
+const isTplRow = (r) => /cmrt/i.test(r.code || '') || (/conflict\s+mineral/i.test(r.label || '') && /(form|template)/i.test(r.label || ''));
+async function loadCmrtTpl() { const r = await sb.from('cmrt_template_versions').select('*').eq('is_current', true).maybeSingle(); cmrtTpl = r.error ? false : r.data || null; return cmrtTpl; }
+const rqTplText = (isCmrt, t) => !isCmrt ? '' : t ? `The email will ask the supplier to use CMRT template version ${esc(t.version)}.` : t === null ? 'No CMRT template version is recorded yet, so the email will not mention one. Add it under Regulatory data.' : '';
+const tplNote = (t) => t && t.version ? `\nPlease use version ${t.version} of the RMI Conflict Minerals Reporting Template (CMRT).\n` : '';
+function cmrtFileVersion(wb) {
+  const rank = (n) => /declaration/i.test(n) ? 0 : /intro|instruction/i.test(n) ? 1 : /revision/i.test(n) ? 9 : 5;
+  for (const n of [...wb.SheetNames].sort((a, b) => rank(a) - rank(b))) {
+    const t = sheetRows(wb, n).slice(0, 40).flat().join(' ');
+    const m = /(?:template\s+)?version\s*[:#]?\s*v?\s*([0-9]+(?:\.[0-9]+)+)/i.exec(t) || (rank(n) === 9 ? /([0-9]+\.[0-9]+)/.exec(t) : null);
+    if (m) return m[1];
+  }
+  return '';
+}
+async function cmrtTplModal(d) {
+  const [cur, hist] = await Promise.all([loadCmrtTpl(), sb.from('cmrt_template_versions').select('id,version,file_name,storage_path,created_at,is_current,released_on').order('created_at', { ascending: false }).limit(12)]);
+  if (cur === false) return modal(`<h3 class="text-lg font-semibold">${esc(d.label)}</h3><p class="mt-2 text-sm text-slate-600">To keep the template file and its version here, run database part 18 first (compliance_schema_part18_cmrt_template_versions.sql).</p><div class="mt-4 flex justify-end">${btn('Close', 'close', {}, 'ghost')}</div>`);
+  const rows = hist.data || [];
+  modal(`<h3 class="text-lg font-semibold">${esc(d.label)}</h3>
+    <p class="text-sm text-slate-600 mt-1">${esc(d.what || '')}</p>
+    <div class="mt-3 rounded-xl border border-slate-200 bg-slate-50 p-3 text-sm">${cur ? `Current template: <b>version ${esc(cur.version)}</b> (${esc(cur.file_name)}), added ${esc(fmtDT(cur.created_at))}. This version is quoted in CMRT request emails.` : 'No template recorded yet. Upload the CMRT file you ask suppliers to use.'}</div>
+    ${d.url ? `<p class="text-sm mt-2"><a class="text-blue-700 underline" href="${esc(d.url)}" target="_blank" rel="noopener">Open the RMI download page</a></p>` : ''}
+    <label class="block mt-3 text-sm">Template file (Excel)<input id="tplFile" type="file" accept=".xlsx,.xls,.xlsm" class="${inp}"></label>
+    <div class="grid sm:grid-cols-2 gap-3 mt-3"><label class="block text-sm">Version number<input id="tplVer" inputmode="decimal" placeholder="for example 6.5" class="${inp}"><span id="tplHint" class="text-xs text-slate-500"></span></label>
+      <label class="block text-sm">Released by RMI on (optional)<input id="tplRel" type="date" class="${inp}"></label></div>
+    <label class="block mt-3 text-sm">Note (optional)<textarea id="tplNote" rows="2" class="${inp}" placeholder="For example: downloaded from the RMI site"></textarea></label>
+    <p id="fErr" class="text-xs text-red-600 mt-1 min-h-4"></p>
+    ${rows.length ? `<details class="mt-2 text-sm"><summary class="cursor-pointer text-slate-600">Earlier versions (${rows.length})</summary><div class="mt-1 divide-y divide-slate-100">${rows.map((x) => `<div class="flex items-center gap-3 py-1.5"><span class="font-medium">v${esc(x.version)}</span><span class="min-w-0 flex-1 truncate text-slate-500">${esc(x.file_name)} · ${esc(fmt(x.created_at))}${x.is_current ? ' · current' : ''}</span>${btn('Download', 'tplDl', { p: x.storage_path }, 'ghost')}</div>`).join('')}</div></details>` : ''}
+    <div class="mt-3 flex flex-wrap justify-end gap-2">${btn('Cancel', 'close', {}, 'ghost')}${cur ? btn(`No newer version (still ${cur.version})`, 'tplNoChange', { code: d.code }, 'ghost') : ''}${btn('Save template version', 'tplSave', { code: d.code })}</div>`, true);
+}
+async function tplNoChange({ code }) {
+  const cur = cmrtTpl; if (!cur) return;
+  const r = await sb.rpc('record_data_check', { p_code: code, p_note: `Checked the RMI site: version ${cur.version} is still the latest.` });
+  if (r.error) return ($('#fErr').textContent = r.error.message);
+  closeModal(); toast('Recorded'); if (view === 'govdata') renderGovData(); else if (view === 'today') renderToday();
+}
+async function tplSave({ code }) {
+  const f = $('#tplFile').files[0], ver = $('#tplVer').value.trim().replace(/^v/i, ''), err = (m) => ($('#fErr').textContent = m);
+  if (!f) return err('Choose the template file.');
+  if (!/^\d+(\.\d+){0,3}$/.test(ver)) return err('Enter the version as a number, for example 6.5.');
+  const buf = await f.arrayBuffer(), path = `cmrt-template/${crypto.randomUUID()}/${f.name.replace(/[^\w.\- ]+/g, '_')}`;
+  const up = await sb.storage.from('compliance-docs').upload(path, f, { upsert: false, contentType: f.type || undefined }); if (up.error) return err(up.error.message);
+  const r = await sb.rpc('register_cmrt_template', { p_version: ver, p_file_name: f.name, p_storage_path: path, p_sha256: await sha256(buf), p_size_bytes: f.size, p_released_on: $('#tplRel').value || null, p_notes: $('#tplNote').value.trim() || null });
+  if (r.error) { await sb.storage.from('compliance-docs').remove([path]); return err(/duplicate key/i.test(r.error.message) ? `Version ${ver} is already recorded. If nothing changed, use "No newer version" instead.` : r.error.message); }
+  const c = await sb.rpc('record_data_check', { p_code: code, p_note: `Template version ${ver} recorded (${f.name}).` });
+  closeModal(); cmrtTpl = undefined; toast(c.error ? 'Version saved, but the check date was not updated: ' + c.error.message : `Version ${ver} saved`); if (view === 'govdata') renderGovData(); else if (view === 'today') renderToday();
+}
 async function dataCheckModal(code) {
   const r = await sb.from('v_data_currency').select('*').eq('code', code).single();
   if (r.error || !r.data) return toast(r.error?.message || 'Not found');
   const d = r.data;
+  if (isTplRow(d) && !d.is_auto) return cmrtTplModal(d);
   modal(`<h3 class="text-lg font-semibold">${esc(d.label)}</h3>
     <p class="text-sm text-slate-600 mt-1">${esc(d.what)}</p>
     ${d.how_to ? `<p class="text-sm text-slate-500 mt-2"><b>What to do:</b> ${esc(d.how_to)}</p>` : ''}
@@ -555,8 +619,8 @@ function govFiltered() {
 }
 function govRowHtml({ r, k }) {
   const [sl, si, sc] = GOV_ST[k], date = (d) => d ? `<span class="inline-flex items-center gap-1.5 whitespace-nowrap"><span class="text-slate-500">${ico('cal', 'h-4 w-4')}</span>${fmt(d)}</span>` : '<span class="text-slate-400">-</span>';
-  const act = r.is_auto ? `<label class="inline-flex cursor-pointer items-center gap-1.5 whitespace-nowrap rounded-lg border px-3 py-1.5 text-sm font-medium ${k === 'ok' ? 'border-slate-300 bg-white text-slate-700 hover:bg-slate-100' : 'border-slate-900 bg-slate-900 text-white hover:bg-slate-700'}">${ico('upload')}${r.last_at ? 'Load newer list' : 'Load list'}<input id="${r.code === 'csl' ? 'cslFile' : 'rmapFile'}" type="file" accept="${r.code === 'csl' ? '.csv' : '.xlsx,.xls,.csv'}" class="hidden"></label>` : btn('I checked this', 'dataCheck', { code: r.code }, k === 'ok' ? 'ghost' : 'primary');
-  return `<tr class="align-top hover:bg-slate-50"><td class="p-3"><div class="font-semibold text-slate-900">${esc(r.label)}</div><div class="text-xs text-slate-500">Every ${r.cadence_days} days</div></td>
+  const act = r.is_auto ? `<label class="inline-flex cursor-pointer items-center gap-1.5 whitespace-nowrap rounded-lg border px-3 py-1.5 text-sm font-medium ${k === 'ok' ? 'border-slate-300 bg-white text-slate-700 hover:bg-slate-100' : 'border-slate-900 bg-slate-900 text-white hover:bg-slate-700'}">${ico('upload')}${r.last_at ? 'Load newer list' : 'Load list'}<input id="${r.code === 'csl' ? 'cslFile' : 'rmapFile'}" type="file" accept="${r.code === 'csl' ? '.csv' : '.xlsx,.xls,.csv'}" class="hidden"></label>` : btn(isTplRow(r) && cmrtTpl !== false ? (cmrtTpl ? 'Upload new version' : 'Upload template') : 'I checked this', 'dataCheck', { code: r.code }, k === 'ok' ? 'ghost' : 'primary');
+  return `<tr class="align-top hover:bg-slate-50"><td class="p-3"><div class="font-semibold text-slate-900">${esc(r.label)}</div><div class="text-xs text-slate-500">Every ${r.cadence_days} days</div>${isTplRow(r) && !r.is_auto ? (cmrtTpl ? `<div class="mt-1 text-xs font-medium text-slate-700">Current: version ${esc(cmrtTpl.version)}</div>` : cmrtTpl === null ? '<div class="mt-1 text-xs text-amber-700">No template recorded yet</div>' : '') : ''}</td>
     <td class="p-3"><span class="inline-flex items-center gap-1.5 whitespace-nowrap rounded-full bg-slate-100 px-2.5 py-1 text-xs text-slate-800"><span class="text-slate-600">${ico(r.is_auto ? 'upload' : 'eye', 'h-4 w-4')}</span>${r.is_auto ? 'Loaded from a file' : 'Checked by a person'}</span></td>
     <td class="p-3 text-slate-700 max-w-xs">${esc(r.what || '')}</td><td class="p-3 text-slate-700">${date(r.last_at)}</td><td class="p-3 text-slate-700">${date(r.due_on)}</td>
     <td class="p-3"><span class="inline-flex items-center gap-1.5 whitespace-nowrap rounded-full px-3 py-1 text-sm font-medium ${sc}">${ico(si, 'h-4 w-4')}${r.last_at ? sl : 'Not recorded'}</span></td>
@@ -581,6 +645,7 @@ async function renderGovData() {
   loading();
   const cu = await sb.from('v_data_currency').select('*').order('sort_order');
   const rows = cu.error ? null : curSort(cu.data);
+  if (rows && rows.some((x) => isTplRow(x) && !x.is_auto)) await loadCmrtTpl();
   if (rows === null) return shell(`<h1 class="text-3xl font-bold tracking-tight text-slate-900">Regulatory data</h1><div class="mt-4 rounded-xl border border-dashed border-slate-300 p-3 text-sm text-slate-500">Data currency is not set up yet. Run database part 11 to see when screening lists, tariff data and reviews are due, and to load lists from here.</div>`);
   govRows = rows.map((r) => ({ r, k: govKey(r) }));
   const n = (k) => govRows.filter((x) => x.k === k).length, nLists = govRows.filter((x) => x.r.is_auto).length, card = 'rounded-2xl bg-white border border-slate-200 shadow-sm';
@@ -2101,7 +2166,7 @@ async function ofZip(id) {
 }
 
 // ---- audit trail ---------------------------------------------------------------
-const AUD_AREA = { documents: 'Document', parties: 'Party', party_contacts: 'Contact', skus: 'Product (SKU)', cases: 'Case', case_events: 'Case note', requests: 'Request', request_events: 'Request event', request_campaigns: 'Request campaign', cmrt_declarations: 'CMRT declaration', cmrt_smelters: 'CMRT smelter', reference_list_loads: 'Reference list load', classifications: 'Classification', ownership_links: 'Ownership link', ownership_submissions: 'Ownership submission', portal_links: 'Portal link', portal_events: 'Portal visit', published_reports: 'Customer report', profiles: 'User account', app_settings: 'Setting', document_types: 'Document type', screening_runs: 'Screening run', screenings: 'Screening', screening_hits: 'Screening hit', screening_clearances: 'Screening clearance', transactions: 'Order', transaction_lines: 'Order item', transaction_parties: 'Transaction party', country_rules: 'Country rule', rule_profiles: 'Rule profile' };
+const AUD_AREA = { documents: 'Document', parties: 'Party', party_contacts: 'Contact', skus: 'Product (SKU)', cases: 'Case', case_events: 'Case note', requests: 'Request', request_events: 'Request event', request_campaigns: 'Request campaign', cmrt_declarations: 'CMRT declaration', cmrt_template_versions: 'CMRT template version', cmrt_smelters: 'CMRT smelter', reference_list_loads: 'Reference list load', classifications: 'Classification', ownership_links: 'Ownership link', ownership_submissions: 'Ownership submission', portal_links: 'Portal link', portal_events: 'Portal visit', published_reports: 'Customer report', profiles: 'User account', app_settings: 'Setting', document_types: 'Document type', screening_runs: 'Screening run', screenings: 'Screening', screening_hits: 'Screening hit', screening_clearances: 'Screening clearance', transactions: 'Order', transaction_lines: 'Order item', transaction_parties: 'Transaction party', country_rules: 'Country rule', rule_profiles: 'Rule profile' };
 const AUD_ACT = { insert: 'Created', update: 'Changed', delete: 'Deleted' };
 // Event types shown in the Audit log: derived from the stored action plus the table, because the log itself only records insert / update / delete.
 const AUD_TYPES = { create: ['Create', 'plus', 'bg-emerald-100 text-emerald-700', 'text-emerald-600'], import: ['Import', 'upload', 'bg-blue-100 text-blue-700', 'text-blue-600'], update: ['Update', 'refresh', 'bg-blue-100 text-blue-700', 'text-blue-600'], request: ['Request', 'send', 'bg-violet-100 text-violet-700', 'text-violet-600'], resolve: ['Resolve', 'check', 'bg-emerald-100 text-emerald-700', 'text-emerald-600'], access: ['Access', 'wrench', 'bg-slate-200 text-slate-700', 'text-slate-600'], delete: ['Delete', 'x', 'bg-red-100 text-red-700', 'text-red-600'] };
@@ -2358,7 +2423,8 @@ async function requestCorrection(docId, note) {
   if (!c.data.length) return modal(`<p class="text-sm">The decision was saved. To request a corrected CMRT, add a contact for <b>${esc(d.party?.name)}</b> first, then use Request documents on the Suppliers tab.</p><div class="mt-4 text-right">${btn('OK', 'close')}</div>`);
   let lines = [], year = new Date().getFullYear();
   if (x.data) { try { const f = await collectFindings(x.data.id); lines = buildExceptions(f); year = f.d.reporting_year || year; } catch (e) { toast('Could not list the exceptions: ' + e.message); } }
-  const msg = `We reviewed the CMRT you submitted on ${fmt(d.created_at)} and need a corrected version.\n\n${note ? 'Reviewer note: ' + note + '\n\n' : ''}${lines.length ? 'Please resolve the following:\n' + lines.map((l, i) => `${i + 1}. ${l}`).join('\n') + '\n\n' : ''}Please resubmit using the current RMI CMRT template, completed and authorised by your declared authorizer.`;
+  const tpl = await loadCmrtTpl();
+  const msg = `We reviewed the CMRT you submitted on ${fmt(d.created_at)} and need a corrected version.\n\n${note ? 'Reviewer note: ' + note + '\n\n' : ''}${lines.length ? 'Please resolve the following:\n' + lines.map((l, i) => `${i + 1}. ${l}`).join('\n') + '\n\n' : ''}Please resubmit using ${tpl ? 'version ' + tpl.version + ' of the' : 'the current'} RMI CMRT template, completed and authorised by your declared authorizer.`;
   const inpc = 'mt-1 w-full rounded-lg border border-slate-300 p-2 text-sm';
   actions.crx = { docId, lines: lines.length, partyId: d.party_id, partyName: d.party?.name, contacts: c.data };
   modal(`<h3 class="text-lg font-semibold">Request a corrected CMRT from ${esc(d.party?.name)}</h3>
@@ -2486,6 +2552,8 @@ const actions = {
   },
   tradeTab: ({ v }) => { tradeTab = v; view = 'trade'; renderTrade(); },
   dataCheck: ({ code }) => dataCheckModal(code),
+  tplSave: (d) => tplSave(d), tplNoChange: (d) => tplNoChange(d),
+  tplDl: async ({ p }) => { const u = await sb.storage.from('compliance-docs').createSignedUrl(p, 120); u.error ? toast(u.error.message) : window.open(u.data.signedUrl, '_blank', 'noopener'); },
   dataCheckSave: (d) => dataCheckSave(d),
   goEus: ({ id, name }) => { custId = id; custTab = 'statements'; view = 'customer'; route(); eusModal(id, name); },
   goTrade: ({ t, id }) => { tradeTab = t; view = 'trade'; renderTrade(); if (id) openOrder(id); },
@@ -2577,7 +2645,7 @@ const actions = {
     closeModal(); toast('Product (SKU) added'); renderSkus();
   },
   remind: async ({ id }) => {
-    const { data: r, error } = await sb.from('requests').select('id,subject,message,status,party_id,due_on,party:parties(name),contact:party_contacts(id,name,email)').eq('id', id).single();
+    const { data: r, error } = await sb.from('requests').select('id,subject,message,status,party_id,due_on,doc_type,party:parties(name),contact:party_contacts(id,name,email)').eq('id', id).single();
     if (error) return toast(error.message);
     if (!r.contact?.id) return toast('This request has no contact, so a link cannot be issued.');
     const l = await sb.rpc('create_portal_link', { p_kind: 'supplier_upload', p_party: r.party_id, p_contact: r.contact.id, p_request: id, p_days: 30, p_label: 'Reminder: ' + r.subject });
@@ -2587,7 +2655,7 @@ const actions = {
     if (u.error) return toast(u.error.message);
     const url = `${new URL(CFG.portalUrl, location.href).href}?token=${l.data.token}`;
     const first = (r.contact.name || '').split(' ')[0] || 'there';
-    const body = `Hello ${first},\n\nA friendly reminder that we are still waiting for: ${r.subject}${r.due_on ? ' (due ' + fmt(r.due_on) + ')' : ''}.\n\nHere is a fresh private upload link. No account is needed:\n${url}\n\nIf it is already on its way, thank you, and please ignore this note.\n\n${profile?.full_name || ''}`;
+    const body = `Hello ${first},\n\nA friendly reminder that we are still waiting for: ${r.subject}${r.due_on ? ' (due ' + fmt(r.due_on) + ')' : ''}.\n${r.doc_type === 'cmrt' ? tplNote(await loadCmrtTpl()) : ''}\nHere is a fresh private upload link. No account is needed:\n${url}\n\nIf it is already on its way, thank you, and please ignore this note.\n\n${profile?.full_name || ''}`;
     modal(`<h3 class="text-lg font-semibold">Reminder logged</h3><p class="text-sm text-slate-500 mt-1">A fresh link was created for ${esc(r.party?.name)}. It is shown only now.</p>
       <input id="lkU" readonly value="${esc(url)}" class="mt-3 w-full rounded-lg border border-slate-300 p-2 text-xs font-mono">
       <div class="mt-4 flex flex-wrap justify-end gap-2">${btn('Copy link', 'copy', {}, 'ghost')}<a href="mailto:${encodeURIComponent(r.contact.email || '')}?subject=${encodeURIComponent('Reminder: ' + r.subject)}&body=${encodeURIComponent(body)}" class="rounded-lg px-3 py-1.5 text-sm font-medium bg-slate-900 text-white hover:bg-slate-700">Open email draft</a>${btn('Done', 'close', {}, 'ghost')}</div>`);
@@ -2918,7 +2986,7 @@ const actions = {
       sb.from('document_types').select('code,name').eq('is_active', true).eq('portal_uploadable', true).order('sort_order')]);
     if (c.error || t.error) return toast((c.error || t.error).message);
     if (!c.data.length) return modal(`<p>Add a contact for <b>${esc(name)}</b> first, so the request goes to a named person.</p><div class="mt-4 text-right">${btn('OK', 'close')}</div>`);
-    actions.rq = { contacts: c.data, types: t.data };
+    actions.rq = { contacts: c.data, types: t.data, tpl: await loadCmrtTpl() };
     const first = t.data.find((x) => x.code === 'cmrt') || t.data[0];
     const inpc = 'mt-1 w-full rounded-lg border border-slate-300 p-2';
     modal(`<h3 class="text-lg font-semibold">Request documents from ${esc(name)}</h3>
@@ -2927,12 +2995,14 @@ const actions = {
       <label class="block mt-3 text-sm">Subject<input id="rqSub" value="${new Date().getFullYear()} ${esc(first?.name || '')}" class="${inpc}"></label>
       <label class="block mt-3 text-sm">Extra message (optional)<textarea id="rqMsg" rows="3" class="${inpc}"></textarea></label>
       <label class="block mt-3 text-sm">Due in (days)<input id="rqDue" type="number" min="1" max="165" value="30" class="${inpc}"></label>
+      <p id="rqTpl" class="mt-3 text-xs ${actions.rq.tpl === false || actions.rq.tpl === null ? 'text-amber-700' : 'text-slate-600'}">${rqTplText(first?.code === 'cmrt', actions.rq.tpl)}</p>
       <p id="fErr" class="text-xs text-red-600 mt-2 min-h-[1rem]"></p>
       <p class="text-xs text-slate-400">Creating this logs the request as sent and makes a private upload link tied to it.</p>
       <div class="mt-3 flex justify-end gap-2">${btn('Cancel', 'close', {}, 'ghost')}${btn('Create request & link', 'mkReq', { id, name })}</div>`);
   },
   mkReq: async ({ id, name }) => {
     const contact = actions.rq.contacts.find((x) => x.id === $('#rqC').value);
+    const tplTxt = $('#rqType').value === 'cmrt' ? tplNote(await loadCmrtTpl()) : '';
     const subject = $('#rqSub').value.trim(), msg = $('#rqMsg').value.trim(), days = Math.min(165, Math.max(1, +$('#rqDue').value || 30));
     if (!subject) return ($('#fErr').textContent = 'Enter a subject.');
     const due = new Date(Date.now() + days * 864e5).toISOString().slice(0, 10);
@@ -2942,7 +3012,7 @@ const actions = {
     if (l.error) return ($('#fErr').textContent = 'The request was logged, but the link failed: ' + l.error.message);
     const url = `${new URL(CFG.portalUrl, location.href).href}?token=${l.data.token}`;
     const first = (contact.name || '').split(' ')[0] || 'there';
-    const body = `Hello ${first},\n\nAs part of our supplier compliance program we need the following from ${name}: ${subject}.\n${msg ? '\n' + msg + '\n' : ''}\nPlease use this private link to upload it. No account is needed:\n${url}\n\nPlease send it by ${new Date(due).toLocaleDateString(undefined, { year: 'numeric', month: 'long', day: 'numeric' })}. The link expires on ${new Date(l.data.expires_at).toLocaleDateString(undefined, { year: 'numeric', month: 'long', day: 'numeric' })}.\n\nThank you,\n${profile?.full_name || ''}`;
+    const body = `Hello ${first},\n\nAs part of our supplier compliance program we need the following from ${name}: ${subject}.\n${msg ? '\n' + msg + '\n' : ''}${tplTxt}\nPlease use this private link to upload it. No account is needed:\n${url}\n\nPlease send it by ${new Date(due).toLocaleDateString(undefined, { year: 'numeric', month: 'long', day: 'numeric' })}. The link expires on ${new Date(l.data.expires_at).toLocaleDateString(undefined, { year: 'numeric', month: 'long', day: 'numeric' })}.\n\nThank you,\n${profile?.full_name || ''}`;
     const mailto = `mailto:${encodeURIComponent(contact.email || '')}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(body)}`;
     modal(`<h3 class="text-lg font-semibold">Request created</h3>
       <p class="text-sm text-slate-500 mt-1">It is logged as sent and due ${fmt(due)}. Copy the link or open a pre-filled email. The link is shown only now.</p>
@@ -2988,9 +3058,14 @@ document.addEventListener('click', (e) => { if (dashMs && !e.target.closest('[da
   if (audMs && !e.target.closest('[data-mswrap]')) { audMs = null; if (view === 'audit') paintAud(); }
   if (!e.target.closest('#navmenu') && !e.target.closest('[data-a="menu"],[data-a="bell"],[data-a="userMenu"],[data-a="dashMore"],[data-a="supMore"],[data-a="supRowMenu"],[data-a="govRowMenu"],[data-a="audRowMenu"]')) closeNavMenu(); });
 document.addEventListener('click', (e) => { const b = e.target.closest('[data-a]'); if (b && actions[b.dataset.a]) actions[b.dataset.a](b.dataset); });
-document.addEventListener('change', (e) => { if (e.target.id === 'rqType') { const s = $('#rqSub'); if (s && !s.dataset.t) s.value = `${new Date().getFullYear()} ${actions.rq.types.find((x) => x.code === e.target.value)?.name || ''}`; } });
+document.addEventListener('change', (e) => { if (e.target.id === 'rqType') { const n = $('#rqTpl'); if (n) n.innerHTML = rqTplText(e.target.value === 'cmrt', actions.rq.tpl); const s = $('#rqSub'); if (s && !s.dataset.t) s.value = `${new Date().getFullYear()} ${actions.rq.types.find((x) => x.code === e.target.value)?.name || ''}`; } });
 document.addEventListener('input', (e) => { if (e.target.id === 'rqSub') e.target.dataset.t = '1'; if (e.target.id === 'dashQ') { dashQ = e.target.value; paintDashList(); } });
-document.addEventListener('change', (e) => {
+document.addEventListener('change', async (e) => {
+  if (e.target.id === 'tplFile' && e.target.files[0]) {
+    const h = $('#tplHint'), v = $('#tplVer'); if (h) h.textContent = 'Reading the file…';
+    try { const wb = XLSX.read(await e.target.files[0].arrayBuffer(), { type: 'array' }), ver = cmrtFileVersion(wb); if (ver && v && !v.value) v.value = ver; if (h) h.textContent = ver ? `Read from the file: version ${ver}. Check it is right.` : 'Could not find a version in the file. Type it in.'; }
+    catch (x) { if (h) h.textContent = 'Could not read the file. Type the version in.'; }
+  }
   if (e.target.id === 'supSize') { supPageSize = Number(e.target.value); supF.page = 1; savePref('sup_page_size', supPageSize); paintSup(); }
   if (e.target.id === 'ofGov') { const b = $('#ofGovBox'); if (b) b.classList.toggle('hidden', !e.target.checked); }
   if (e.target.dataset && e.target.dataset.rule) sb.from('order_check_rules').update({ level: e.target.value, updated_at: new Date().toISOString() }).eq('item', e.target.dataset.rule).then((r) => toast(r.error ? r.error.message : 'Saved'));
