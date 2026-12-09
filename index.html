@@ -49,6 +49,7 @@ main div:has(>table){overflow-x:auto}
 // ---- VERSION: increase with every revision (also update the user guide's "applies to") ----
 // 1.11.0 Records shows just "Audit log" when trade compliance is off. Suppliers: Import and Export (CSV) and exception filters. Every page opens with a line saying what is expected.
 //        Every dialog has an X in its corner. Regulatory data: the "Where to update each one" section is gone; Load list is a button on the table row.
+// 1.24.1 Regulatory data: the template version and release date are now read from the last row of the Revision sheet (REVISION column B, RELEASE DATE column D) instead of the "1.0" in the form itself.
 // 1.24.0 Regulatory data: the Conflict minerals form version item now takes the template file (Upload template / Upload new version), reads the version number from it, keeps the file and its history, and shows the current version. The version is quoted in CMRT request emails, reminders and correction requests. Needs database part 18.
 // 1.23.2 Dashboard: a Smelter flags item now shows the supplier as its title, with the submitted CMRT file name and the date it was submitted beneath, instead of "Smelter flags on 2026 CMRT". No database change.
 // 1.23.1 Suppliers: groups can be collapsed and expanded (Collapse all / Expand all), and each group heading adds up its open issues. The choice is remembered per person. No database change.
@@ -119,7 +120,7 @@ main div:has(>table){overflow-x:auto}
 //        government-contract flags (FAR Part 12 / TAA / BAA), shipment-check levels (Trade > Rules), order file download.
 //        Fixed: date-only values no longer show a day early in US time zones.
 // 1.0.0  First versioned release. Added the user guide link.
-const APP_VERSION = '1.24.0';
+const APP_VERSION = '1.24.1';
 // ---- CONFIG: paste your Supabase project values -------------------------------
 const CFG = {
   url: 'https://lkufvkqwkzsdfzempnos.supabase.co',                    // https://xxxx.supabase.co
@@ -543,14 +544,27 @@ const isTplRow = (r) => /cmrt/i.test(r.code || '') || (/conflict\s+mineral/i.tes
 async function loadCmrtTpl() { const r = await sb.from('cmrt_template_versions').select('*').eq('is_current', true).maybeSingle(); cmrtTpl = r.error ? false : r.data || null; return cmrtTpl; }
 const rqTplText = (isCmrt, t) => !isCmrt ? '' : t ? `The email will ask the supplier to use CMRT template version ${esc(t.version)}.` : t === null ? 'No CMRT template version is recorded yet, so the email will not mention one. Add it under Regulatory data.' : '';
 const tplNote = (t) => t && t.version ? `\nPlease use version ${t.version} of the RMI Conflict Minerals Reporting Template (CMRT).\n` : '';
+// Reads the newest version from the template's "Revision" sheet: the last row under the REVISION (column B) and RELEASE DATE (column D) headings.
 function cmrtFileVersion(wb) {
-  const rank = (n) => /declaration/i.test(n) ? 0 : /intro|instruction/i.test(n) ? 1 : /revision/i.test(n) ? 9 : 5;
-  for (const n of [...wb.SheetNames].sort((a, b) => rank(a) - rank(b))) {
-    const t = sheetRows(wb, n).slice(0, 40).flat().join(' ');
-    const m = /(?:template\s+)?version\s*[:#]?\s*v?\s*([0-9]+(?:\.[0-9]+)+)/i.exec(t) || (rank(n) === 9 ? /([0-9]+\.[0-9]+)/.exec(t) : null);
-    if (m) return m[1];
+  const out = { version: '', released: '' }, name = wb.SheetNames.find((n) => /^\s*revision\s*$/i.test(n)) || wb.SheetNames.find((n) => /revision/i.test(n));
+  if (!name) return out;
+  const rows = sheetRows(wb, name), cell = (r, i) => (r && r[i] !== undefined ? r[i] : '');
+  let h = rows.findIndex((r) => r.some((c) => /^\s*revision\s*$/i.test(String(c))));
+  const iv = h >= 0 ? Math.max(0, rows[h].findIndex((c) => /^\s*revision\s*$/i.test(String(c)))) : 1;
+  let id = h >= 0 ? rows[h].findIndex((c) => /release\s*date/i.test(String(c))) : 3; if (id < 0) id = 3;
+  for (let i = rows.length - 1; i > h; i--) {
+    const v = String(cell(rows[i], iv)).trim();
+    if (/^\d+(\.\d+){0,3}$/.test(v)) { out.version = v; out.released = cmrtDate(cell(rows[i], id)); break; }
   }
-  return '';
+  return out;
+}
+function cmrtDate(v) {
+  const pad = (n) => String(n).padStart(2, '0');
+  if (v instanceof Date && !isNaN(v)) return `${v.getFullYear()}-${pad(v.getMonth() + 1)}-${pad(v.getDate())}`;
+  if (typeof v === 'number' && v > 20000) return new Date(Math.round((v - 25569) * 864e5)).toISOString().slice(0, 10);
+  const t = String(v || '').trim(); if (!t) return '';
+  const iso = /^(\d{4})-(\d{2})-(\d{2})/.exec(t); if (iso) return `${iso[1]}-${iso[2]}-${iso[3]}`;
+  const d = new Date(t); return isNaN(d) ? '' : `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
 }
 async function cmrtTplModal(d) {
   const [cur, hist] = await Promise.all([loadCmrtTpl(), sb.from('cmrt_template_versions').select('id,version,file_name,storage_path,created_at,is_current,released_on').order('created_at', { ascending: false }).limit(12)]);
@@ -3063,7 +3077,7 @@ document.addEventListener('input', (e) => { if (e.target.id === 'rqSub') e.targe
 document.addEventListener('change', async (e) => {
   if (e.target.id === 'tplFile' && e.target.files[0]) {
     const h = $('#tplHint'), v = $('#tplVer'); if (h) h.textContent = 'Reading the file…';
-    try { const wb = XLSX.read(await e.target.files[0].arrayBuffer(), { type: 'array' }), ver = cmrtFileVersion(wb); if (ver && v && !v.value) v.value = ver; if (h) h.textContent = ver ? `Read from the file: version ${ver}. Check it is right.` : 'Could not find a version in the file. Type it in.'; }
+    try { const wb = XLSX.read(await e.target.files[0].arrayBuffer(), { type: 'array', cellDates: true }), r = cmrtFileVersion(wb); if (v) v.value = r.version || v.value; const rl = $('#tplRel'); if (rl && r.released) rl.value = r.released; if (h) h.textContent = r.version ? `Read from the Revision sheet: version ${r.version}${r.released ? ', released ' + r.released : ''}. Check it is right.` : 'Could not find a version on the Revision sheet. Type it in.'; }
     catch (x) { if (h) h.textContent = 'Could not read the file. Type the version in.'; }
   }
   if (e.target.id === 'supSize') { supPageSize = Number(e.target.value); supF.page = 1; savePref('sup_page_size', supPageSize); paintSup(); }
