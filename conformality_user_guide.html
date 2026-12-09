@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="version" content="1.24.2">
+<meta name="version" content="1.24.3">
 <title>Conformality User Guide</title>
 <link rel="icon" href="./favicon.svg" type="image/svg+xml">
 <link rel="icon" href="./favicon.ico" sizes="48x48">
@@ -81,7 +81,7 @@
 
 <main>
 <h1>Conformality User Guide</h1>
-<p style="color:var(--muted);font-size:.9rem;margin:0 0 12px">Guide version 1.24.2 · Updated 9 Dec 2026 · Applies to app version 1.24.2 (shown next to the name in the app's top bar) · <a href="./index.html" style="color:inherit">Open the app</a></p>
+<p style="color:var(--muted);font-size:.9rem;margin:0 0 12px">Guide version 1.24.3 · Updated 9 Dec 2026 · Applies to app version 1.24.3 (shown next to the name in the app's top bar) · <a href="./index.html" style="color:inherit">Open the app</a></p>
 <p class="lead">Conformality is our in-house tool for proving that we know who our suppliers and customers are, what we sell, and where it goes. It collects evidence, flags problems, records who decided what, and keeps the history so it can be shown to an auditor or customer.</p>
 
 <div class="warn"><b>Important.</b> This tool organizes work and records decisions. It does not give legal advice and it does not decide whether an export licence is required. When a result is unclear, or a match is confirmed, involve your compliance lead or legal counsel.</div>
@@ -242,7 +242,7 @@
 <p>Click a supplier's name (or <b>Open</b>) in the Suppliers list to see everything about that supplier on one page.</p>
 <ul>
   <li><b>Four tiles</b> at the top: the conflict minerals form (and when it expires), smelters flagged, restricted party screening, and open requests.</li>
-  <li><b>Next step</b> banner: the single most useful thing to do now, with a button. The order it checks: documents waiting for review, flagged smelters, screening matches, no contact on file, missing or expired conflict minerals form, overdue requests, a form expiring within 30 days, and never screened. If none apply it says nothing is needed.</li>
+  <li><b>Next step</b> banner: the single most useful thing to do now, with a button. The order it checks: documents waiting for review, flagged smelters, screening matches, no contact on file, missing or expired conflict minerals form, a form accepted with gaps, overdue requests, a form expiring within 30 days, and never screened. If none apply it says nothing is needed.</li>
   <li><b>Buttons at the top right:</b> <span class="btn">Edit</span>, <span class="btn">Upload CMRT</span> (see <a href="#uploadcmrt">Uploading a CMRT for a supplier</a>) and <span class="btn">Request documents</span>.</li>
   <li><b>Tabs:</b> Overview, Documents &amp; requests (accept or reject uploads, send reminders), Smelters (open the checked declarations), Products (SKUs, only when Trade compliance is on), Contacts and History (the latest changes; the full record is in Records &gt; Audit log).</li>
 </ul>
@@ -254,6 +254,7 @@
   <tr><td>Type</td><td>Manufacturer, Distributor or Internal (see <a href="#suptypes">Supplier types and groups</a>).</td></tr>
   <tr><td>Compliance status</td><td><span class="b r">Action needed</span>: the conflict minerals form is missing, expired, waiting for review or accepted with gaps, smelters are flagged, or a screening match is open. <span class="b a">In progress</span>: the only things left are an open request or a supplier not screened yet. <span class="b g">Compliant</span>: nothing is open.</td></tr>
   <tr><td>Open issues</td><td>How many issues the supplier has.</td></tr>
+  <tr><td>Open issues (smelters)</td><td>Smelter review counts only smelters still waiting for a decision. Once every flagged smelter is marked <i>Accepted after review</i> or <i>Supplier confirmed not in use</i> the tag disappears (needs database part 19).</td></tr>
   <tr><td>Issue types</td><td>One tag per issue: Missing CMRT, CMRT expired, CMRT to review, Accepted with gaps, Smelter review, Screening match, Open request, Not screened.</td></tr>
   <tr><td>CMRT valid until</td><td>When the conflict minerals form needs to be renewed.</td></tr>
   <tr><td>Next action button</td><td>The most useful next step: <span class="btn">Review matches</span>, <span class="btn">Review</span> (flagged smelters, or a form waiting), <span class="btn">Request CMRT</span>, <span class="btn">View request</span>, <span class="btn">Screen now</span> or <span class="btn">View details</span>.</td></tr>
@@ -613,7 +614,7 @@ MLN-1234,EAR,7A994,9031.80.8085,US,supplier_stated,Per supplier classification l
   <li><b>Roles.</b> Users have a role on their profile. Admins can approve ITAR classifications, release ITAR orders, and edit the Rules tab (shipment-check levels, end user statement wording and destinations). Other users can read and perform the routine work. Role names are shown in the person-icon menu at the top right.</li>
   <li><b>Settings</b> (stored in the database) include screening match thresholds, how many days before the list is "out of date" (14), re-screening interval (30 days), and customs retention years (5). Change these with your compliance lead, not casually.</li>
   <li><b>Protected data.</b> Screening lists, audit entries and approved classifications are write-protected. They can only change through the app's built-in actions, which is why the history can be trusted.</li>
-  <li><b>Setup.</b> The database is built by running the numbered SQL files (parts 1 through 18; part 10 adds end user statements and the order file, part 11 data currency and the expiry alerts, part 14 the feature flags, part 15 admin access for Configuration, part 16 audit log indexes, part 17 supplier type and group, per-person settings and live updates, part 18 the CMRT template version) in order in the Supabase SQL editor. Each is safe to re-run. The app is a single <code>index.html</code> plus a supplier <code>portal.html</code>, with connection keys in the <code>CFG</code> block at the top of each. Keep your own keys when replacing a file with a newer version. The Dashboard also reads the <code>v_supplier_status</code> and <code>v_open_work</code> views.</li>
+  <li><b>Setup.</b> The database is built by running the numbered SQL files (parts 1 through 19; part 10 adds end user statements and the order file, part 11 data currency and the expiry alerts, part 14 the feature flags, part 15 admin access for Configuration, part 16 audit log indexes, part 17 supplier type and group, per-person settings and live updates, part 18 the CMRT template version, part 19 the smelter review count) in order in the Supabase SQL editor. Each is safe to re-run. The app is a single <code>index.html</code> plus a supplier <code>portal.html</code>, with connection keys in the <code>CFG</code> block at the top of each. Keep your own keys when replacing a file with a newer version. The Dashboard also reads the <code>v_supplier_status</code> and <code>v_open_work</code> views.</li>
   <li><b>Not yet built.</b> Automatic emailing of requests, scheduled nightly list loading, a customer-facing report page, and the ability to create new user logins from inside the app (new people are still added in Supabase; see User Management).</li>
 </ul>
 
@@ -659,6 +660,7 @@ MLN-1234,EAR,7A994,9031.80.8085,US,supplier_stated,Per supplier classification l
 <h2 id="versions">Version history</h2>
 <table>
   <tr><th style="width:14%">Version</th><th style="width:16%">Date</th><th>Change</th></tr>
+  <tr><td>1.24.3</td><td>9 Dec 2026</td><td>Applies to app 1.24.3. The Suppliers list and Dashboard no longer count smelters you have already decided on (database part 19), so they agree with the supplier page. The supplier page Next step now mentions a CMRT accepted with gaps.</td></tr>
   <tr><td>1.24.2</td><td>9 Dec 2026</td><td>Applies to app 1.24.2. Regulatory data shows the issue date beside the current CMRT template version. No database change.</td></tr>
   <tr><td>1.24.1</td><td>9 Dec 2026</td><td>Applies to app 1.24.1. The template version and release date are now read from the last row of the Revision sheet in the CMRT template, instead of the form's own "1.0". No database change.</td></tr>
   <tr><td>1.24.0</td><td>9 Dec 2026</td><td>Applies to app 1.24.0. Regulatory data: the Conflict minerals form version row now takes the CMRT template file and its version number, keeps a history, and records the yearly check. The current version is quoted in CMRT request emails, reminders and correction requests. Needs database part 18.</td></tr>
@@ -720,7 +722,7 @@ MLN-1234,EAR,7A994,9031.80.8085,US,supplier_stated,Per supplier classification l
   <tr><td>1.1.0</td><td>22 Oct 2026</td><td>Adds end user statements (online signing or upload), the order file (checklist, licence determination, government-contract flags, download), shipment-check levels and the Rules tab (renamed from Destinations), new document types, and database part 10. Documents the starting assumptions.</td></tr>
   <tr><td>1.0.0</td><td>16 Oct 2026</td><td>First versioned release. Covers the app through the trade compliance and screening speed updates (database parts 1–9). The app, portal and this guide are versioned separately; each increases with every revision.</td></tr>
 </table>
-<p style="color:var(--muted);font-size:.9rem;margin-top:24px">Conformality user guide v1.24.2</p>
+<p style="color:var(--muted);font-size:.9rem;margin-top:24px">Conformality user guide v1.24.3</p>
 </main>
 </div>
 </body>
