@@ -49,6 +49,7 @@ main div:has(>table){overflow-x:auto}
 // ---- VERSION: increase with every revision (also update the user guide's "applies to") ----
 // 1.11.0 Records shows just "Audit log" when trade compliance is off. Suppliers: Import and Export (CSV) and exception filters. Every page opens with a line saying what is expected.
 //        Every dialog has an X in its corner. Regulatory data: the "Where to update each one" section is gone; Load list is a button on the table row.
+// 1.24.2 Regulatory data: the form version row shows the issue date beside the current version.
 // 1.24.1 Regulatory data: the template version and release date are now read from the last row of the Revision sheet (REVISION column B, RELEASE DATE column D) instead of the "1.0" in the form itself.
 // 1.24.0 Regulatory data: the Conflict minerals form version item now takes the template file (Upload template / Upload new version), reads the version number from it, keeps the file and its history, and shows the current version. The version is quoted in CMRT request emails, reminders and correction requests. Needs database part 18.
 // 1.23.2 Dashboard: a Smelter flags item now shows the supplier as its title, with the submitted CMRT file name and the date it was submitted beneath, instead of "Smelter flags on 2026 CMRT". No database change.
@@ -120,7 +121,7 @@ main div:has(>table){overflow-x:auto}
 //        government-contract flags (FAR Part 12 / TAA / BAA), shipment-check levels (Trade > Rules), order file download.
 //        Fixed: date-only values no longer show a day early in US time zones.
 // 1.0.0  First versioned release. Added the user guide link.
-const APP_VERSION = '1.24.1';
+const APP_VERSION = '1.24.2';
 // ---- CONFIG: paste your Supabase project values -------------------------------
 const CFG = {
   url: 'https://lkufvkqwkzsdfzempnos.supabase.co',                    // https://xxxx.supabase.co
@@ -634,7 +635,7 @@ function govFiltered() {
 function govRowHtml({ r, k }) {
   const [sl, si, sc] = GOV_ST[k], date = (d) => d ? `<span class="inline-flex items-center gap-1.5 whitespace-nowrap"><span class="text-slate-500">${ico('cal', 'h-4 w-4')}</span>${fmt(d)}</span>` : '<span class="text-slate-400">-</span>';
   const act = r.is_auto ? `<label class="inline-flex cursor-pointer items-center gap-1.5 whitespace-nowrap rounded-lg border px-3 py-1.5 text-sm font-medium ${k === 'ok' ? 'border-slate-300 bg-white text-slate-700 hover:bg-slate-100' : 'border-slate-900 bg-slate-900 text-white hover:bg-slate-700'}">${ico('upload')}${r.last_at ? 'Load newer list' : 'Load list'}<input id="${r.code === 'csl' ? 'cslFile' : 'rmapFile'}" type="file" accept="${r.code === 'csl' ? '.csv' : '.xlsx,.xls,.csv'}" class="hidden"></label>` : btn(isTplRow(r) && cmrtTpl !== false ? (cmrtTpl ? 'Upload new version' : 'Upload template') : 'I checked this', 'dataCheck', { code: r.code }, k === 'ok' ? 'ghost' : 'primary');
-  return `<tr class="align-top hover:bg-slate-50"><td class="p-3"><div class="font-semibold text-slate-900">${esc(r.label)}</div><div class="text-xs text-slate-500">Every ${r.cadence_days} days</div>${isTplRow(r) && !r.is_auto ? (cmrtTpl ? `<div class="mt-1 text-xs font-medium text-slate-700">Current: version ${esc(cmrtTpl.version)}</div>` : cmrtTpl === null ? '<div class="mt-1 text-xs text-amber-700">No template recorded yet</div>' : '') : ''}</td>
+  return `<tr class="align-top hover:bg-slate-50"><td class="p-3"><div class="font-semibold text-slate-900">${esc(r.label)}</div><div class="text-xs text-slate-500">Every ${r.cadence_days} days</div>${isTplRow(r) && !r.is_auto ? (cmrtTpl ? `<div class="mt-1 text-xs font-medium text-slate-700">Current: version ${esc(cmrtTpl.version)}${cmrtTpl.released_on ? ' · issued ' + esc(fmt(cmrtTpl.released_on)) : ' · issue date not recorded'}</div>` : cmrtTpl === null ? '<div class="mt-1 text-xs text-amber-700">No template recorded yet</div>' : '') : ''}</td>
     <td class="p-3"><span class="inline-flex items-center gap-1.5 whitespace-nowrap rounded-full bg-slate-100 px-2.5 py-1 text-xs text-slate-800"><span class="text-slate-600">${ico(r.is_auto ? 'upload' : 'eye', 'h-4 w-4')}</span>${r.is_auto ? 'Loaded from a file' : 'Checked by a person'}</span></td>
     <td class="p-3 text-slate-700 max-w-xs">${esc(r.what || '')}</td><td class="p-3 text-slate-700">${date(r.last_at)}</td><td class="p-3 text-slate-700">${date(r.due_on)}</td>
     <td class="p-3"><span class="inline-flex items-center gap-1.5 whitespace-nowrap rounded-full px-3 py-1 text-sm font-medium ${sc}">${ico(si, 'h-4 w-4')}${r.last_at ? sl : 'Not recorded'}</span></td>
