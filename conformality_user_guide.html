@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="version" content="1.24.3">
+<meta name="version" content="1.26.0">
 <title>Conformality User Guide</title>
 <link rel="icon" href="./favicon.svg" type="image/svg+xml">
 <link rel="icon" href="./favicon.ico" sizes="48x48">
@@ -47,6 +47,7 @@
   .flow { display:flex; flex-wrap:wrap; gap:6px; align-items:center; margin:10px 0; font-size:.92rem; }
   .flow span { background:var(--card); border:1px solid var(--line); border-radius:6px; padding:4px 10px; } .flow i { color:var(--muted); font-style:normal; }
   .scroll { overflow-x:auto; }
+  .fl { display:inline-block; padding:0 8px; border:1px solid #93c5fd; border-radius:99px; background:#eff6ff; color:#1e40af; font-size:13px; }
   @media (max-width:820px) { .wrap { display:block; } nav.toc { position:static; max-height:none; padding-bottom:0; } }
   @media print { nav.toc { display:none; } .wrap { display:block; } h2 { break-after:avoid; } .purpose,table,.tip,.warn { break-inside:avoid; } }
 </style>
@@ -56,9 +57,11 @@
 <nav class="toc" aria-label="Contents">
   <b>Contents</b>
   <a href="#start">Start here</a>
+  <a href="#filters">Filtering and clearing</a>
   <span class="grp">Everyday and conflict minerals</span>
   <a href="#today">Dashboard</a>
   <a href="#suppliers">Suppliers</a>
+  <a href="#sortgroup">Sorting, grouping and supplier groups</a>
   <a href="#requests">Document requests</a>
   <a href="#uploadcmrt">Upload a CMRT</a>
   <a href="#minerals">CMRT check</a>
@@ -81,7 +84,7 @@
 
 <main>
 <h1>Conformality User Guide</h1>
-<p style="color:var(--muted);font-size:.9rem;margin:0 0 12px">Guide version 1.24.3 · Updated 9 Dec 2026 · Applies to app version 1.24.3 (shown next to the name in the app's top bar) · <a href="./index.html" style="color:inherit">Open the app</a></p>
+<p style="color:var(--muted);font-size:.9rem;margin:0 0 12px">Guide version 1.26.0 · Updated 9 Dec 2026 · Applies to app version 1.26.0 and portal 1.2.0 (shown next to the name in the app's top bar) · <a href="./index.html" style="color:inherit">Open the app</a></p>
 <p class="lead">Conformality is our in-house tool for proving that we know who our suppliers and customers are, what we sell, and where it goes. It collects evidence, flags problems, records who decided what, and keeps the history so it can be shown to an auditor or customer.</p>
 
 <div class="warn"><b>Important.</b> This tool organizes work and records decisions. It does not give legal advice and it does not decide whether an export licence is required. When a result is unclear, or a match is confirmed, involve your compliance lead or legal counsel.</div>
@@ -134,7 +137,7 @@
 <p>There is no Review inbox any more. Each piece now lives with the party it belongs to, and the Dashboard tells you what is waiting.</p>
 <table>
   <tr><th style="width:30%">It used to be</th><th>Now</th></tr>
-  <tr><td>Documents to review</td><td>The supplier's page, on <b>Documents &amp; requests</b> (a customer's papers are on the customer page). Items waiting appear on the Dashboard; <i>Open</i> takes you to the right tab.</td></tr>
+  <tr><td>Documents to review</td><td>The supplier's page, on <b>Documents &amp; requests</b> (a customer's papers are on the customer page). Items waiting appear on the Dashboard; <i>Review</i> takes you to the right tab.</td></tr>
   <tr><td>Document requests</td><td>The supplier's page, <b>Documents &amp; requests</b>.</td></tr>
   <tr><td>CMRT check</td><td>The <b>Smelter reviews</b> category on the Dashboard. A form waiting to be read has a <span class="btn">Read &amp; check</span> button; flagged smelters are decided on the supplier's <b>Smelters</b> tab (<span class="btn">Review flags</span>).</td></tr>
   <tr><td>Ownership forms</td><td>The supplier's <b>Screening</b> tab.</td></tr>
@@ -145,7 +148,9 @@
 <ul>
   <li><b>Features:</b> see below.</li>
   <li><b>Organization:</b> your company name, which appears on the audit report. Type it and click <span class="btn">Save</span>.</li>
-  <li><b>User Management:</b> a list of everyone with their role (admin, editor or viewer) and whether they can sign in. Click <span class="btn">Edit</span> to change a name or role, or to turn someone off. You cannot remove your own admin access, and the last active admin cannot be demoted or turned off. New people are still added in Supabase (Authentication &gt; Users, then database/02_add_user.sql), because creating a login needs a Supabase administrator key that the app does not hold.</li>
+  <li><b>User Management:</b> a list of everyone with their role (admin, editor or viewer) and whether they can sign in. The ⓘ icon beside the heading explains the roles and how people are added (hover over it or tab to it). Click <span class="btn">Edit</span> to change a name or role, or to turn someone off. You cannot remove your own admin access, and the last active admin cannot be demoted or turned off. New people are still added in Supabase (Authentication &gt; Users, then database/02_add_user.sql), because creating a login needs a Supabase administrator key that the app does not hold.</li>
+  <li><b>Deleting a user</b> (admins only, needs database part 20): open <span class="btn">Edit</span>, click <b>Delete user…</b>, write a reason and type the person's email to confirm. The login is removed for good and cannot be restored (you would add the person again in Supabase). Everything they did stays in the Audit log under their name and email, and the deletion itself (who deleted whom, when and why) is kept permanently and shows in the Audit log. You cannot delete yourself or the last active admin. <b>Turn someone off instead</b> (untick <i>Active</i>) when they are on leave or may come back: that can be undone.
+    <div class="example"><b class="l">Example (made-up names)</b>Edie Editor left STW Technic on 30 November. An admin opens User Management, clicks Edit beside Edie, then Delete user…, writes "Left the company on 30 Nov", types edie@stw.example and confirms. Edie can no longer sign in. Her CMRT reviews from last year still show "Edie Editor" in the Audit log, and the log now also shows who removed her account and why.</div></li>
 </ul>
 <h3>Turning compliance areas on and off (Features)</h3>
 <p><b>Configuration &gt; Features</b> lets an admin switch two areas on or off. Conflict minerals is always on. Everyone can see the page; only an admin can change it.</p>
@@ -163,6 +168,17 @@
 </ul>
 <p>The top bar has one entry per area. Colored badges show status: <span class="b g">green</span> is fine, <span class="b a">amber</span> needs a look soon, <span class="b r">red</span> needs action, <span class="b n">gray</span> is neutral or not started. Most actions open a pop-up window. Decisions that matter ask you to type a short reason, and that reason is saved permanently.</p>
 
+<h3 id="filters">Filtering and clearing (all lists)</h3>
+<div class="purpose"><b>Purpose</b>So you can always tell at a glance whether a list is showing everything or only part of it, and undo a filter in one click. A shortened list that looks complete is how things get missed.</div>
+<p>The Dashboard, Suppliers, Regulatory data and Audit log pages all work the same way:</p>
+<ul>
+  <li><b>A drop-down filter in use turns blue</b> (blue outline, pale blue fill) and shows a small blue number: how many choices are ticked. Hover over it to see which ones. A drop-down showing "All ..." in gray is not filtering anything.</li>
+  <li><b>The search box turns blue as soon as you type</b>, and an <b>X</b> appears at its right end. Click the X, or press the <b>Esc</b> key while in the box, to empty it.</li>
+  <li><b>The "Filtering by" line.</b> While anything narrows the list, a pale blue line appears just above it, for example <span class="fl">Priority: High ✕</span> <span class="fl">Search: "marlin" ✕</span> <u>Clear all</u> · <i>Showing 1 of 12 items</i>. Each chip says one filter in words. Click a chip's ✕ to remove just that filter, or <b>Clear all</b> to show everything again. When nothing is filtered, the line disappears. Clicking a summary card at the top of a page (for example <i>Missing CMRT</i> on Suppliers) also shows up as a chip, so you can see why the list got shorter.</li>
+  <li>The old <b>Clear filters</b> link is replaced by <b>Clear all</b> on this line.</li>
+</ul>
+<div class="example"><b class="l">Example (made-up names)</b>Yesterday you filtered the Suppliers list to <i>Missing CMRT</i> to send requests. Today you open it and see only five suppliers. The blue line says <span class="fl">Issue type: Missing CMRT ✕</span> and "5 of 42 suppliers match", so you know the other 37 are hidden, not gone. You click <b>Clear all</b> and see everyone.</div>
+
 <h3>A typical first week</h3>
 <ol>
   <li><b>Regulatory data:</b> load the smelter list (RMAP) and the screening list.</li>
@@ -176,18 +192,19 @@
 
 <h2 id="today">Dashboard</h2>
 <div class="purpose"><b>Purpose</b>Your to-do list. It gathers everything across the app that needs a person, sorted by urgency. If you only open one page each day, make it this one. It used to be called Today.</div>
-<div class="example"><b class="l">Example (made-up names)</b>On Monday morning you open the Dashboard and see three things: <i>Screen Meridian Trading (never screened)</i>, <i>End user statement expires soon: Prairie Harvest</i> and <i>Tariff codes and programs needs updating</i>. You work down the list: screen the company, send Prairie Harvest a new signing link, review the tariff notices and press <i>I checked this</i>. Ten minutes, and you did not have to remember three different deadlines.</div>
+<div class="example"><b class="l">Example (made-up names)</b>On Monday morning you open the Dashboard and see three things: <i>Acme Sensors – Screening due</i>, <i>Prairie Harvest Equipment – End user statement expires soon</i> and <i>Company-wide – Tariff codes and programs is due soon</i>. You work down the list: screen the company, send Prairie Harvest a new signing link, review the tariff notices and press <i>Record check</i>. Ten minutes, and you did not have to remember three different deadlines.</div>
 
 <h3>The page, top to bottom</h3>
 <ol>
   <li><b>Title and Last updated.</b> The date and time the page was loaded. Click it to reload the numbers.</li>
   <li><b>Four cards.</b>
     <ul>
-      <li><b>Compliance</b> (ring and percentage): the share of active suppliers that must provide a CMRT (manufacturers) and are compliant, meaning an accepted, unexpired conflict minerals form (CMRT) and no flagged smelters. Distributors and internal suppliers are not counted. For example "2 of 28 suppliers compliant" is 7%. Hover over the <b>i</b> for the definition.</li>
-      <li><b>Missing CMRT:</b> suppliers with no current form on file.</li>
-      <li><b>Smelter reviews:</b> suppliers with flagged smelters to decide, or a form that has been uploaded but not yet read.</li>
-      <li><b>Open requests:</b> document requests still waiting for a supplier.</li>
+      <li><b>Compliance</b> (ring and percentage): the share of active suppliers that are <span class="b g">Compliant</span>, meaning nothing is open for them. This is exactly the Compliant status and card on the Suppliers page, so the two pages always agree. Distributors and internal suppliers count too: they need no CMRT, so they are compliant once nothing else is open (for example once they have been screened). For example "2 of 10 suppliers compliant" is 20%. Hover over the <b>i</b> for the definition.</li>
+      <li><b>Missing CMRT:</b> suppliers that need a CMRT and have none on file.</li>
+      <li><b>Smelter reviews:</b> suppliers with flagged smelters still waiting for a decision.</li>
+      <li><b>Open requests:</b> suppliers with a document request we are still waiting on, whether or not it is due yet.</li>
     </ul>
+    These four numbers are counted the same way as the cards on the Suppliers page, so they always match it.
     <b>Click a card</b> to show only that category in the list below; click it again to show everything.</li>
   <li><b>Open items by severity.</b> One bar split into <span class="b r">High</span>, <span class="b a">Medium</span> and <span class="b n">Low</span>, with the count and percentage of each in the key on the right (a single row). The total is every open item.</li>
   <li><b>Requires attention.</b> The list of open items, described next.</li>
@@ -195,29 +212,39 @@
 
 <h3>Requires attention</h3>
 <ul>
-  <li><b>Filters and search, one row.</b> <b>Priority</b> (High, Medium, Low), <b>Issue type</b> (Missing CMRT, Smelter reviews, Open requests, Screening and so on) and <b>Search issues</b> share one row; the filters shrink to fit. Both filters allow <b>several choices at once</b>: click High and Medium to see both, or tick several issue types. Nothing selected means everything. On a wide screen Priority is a row of buttons (click again to turn one off, click <i>All</i> to clear); on a smaller screen it is a drop-down like Issue type. In a drop-down, each choice has an icon, each tick adds or removes a choice, the list stays open while you tick, <b>Clear selection</b> resets it, and clicking anywhere else closes it. Each choice shows how many items it holds. The search box narrows the list as you type. The cards above also filter: click one to show only its category, click it again to show everything.</li>
-  <li><b>The table.</b> Columns: Priority, Issue, Category, Details (a due date, smelter count or supplier count) and Action. Click <b>Priority</b> in the heading to reverse the sort order. Click the arrow at the left of a row to open it and read the full detail; the <b>...</b> button at the right offers the same plus a shortcut to the supplier or customer page.</li>
-  <li><b>Missing CMRT is grouped.</b> All suppliers with no current form appear as one row, <i>Missing CMRT: N suppliers</i>. Open it to see each supplier with its own <span class="btn">Request CMRT</span> button.</li>
+  <li><b>Filters, one row.</b> <b>Priority</b> (High, Medium, Low), <b>Issue type</b> (Missing CMRT, Smelter reviews, Open requests, Screening and so on), <b>Search</b> and <b>Group by</b>. Both filters allow <b>several choices at once</b>: tick High and Medium to see both. Nothing selected means everything. On a very wide screen Priority is a row of buttons; otherwise it is a drop-down like Issue type. In a drop-down each choice has an icon and a count, the list stays open while you tick, <b>Clear selection</b> resets it, and clicking anywhere else closes it. Search looks at the supplier or customer name, the issue wording and the file name. Filters in use turn blue and are listed on the <b>Filtering by</b> line (see <a href="#filters">Filtering and clearing</a>).</li>
+  <li><b>The table.</b> Columns: Priority, <b>Supplier or customer</b>, Issue, Due and Action.
+    <ul>
+      <li><b>Supplier or customer</b> shows the company's name (click it to open its page) and, under it, its type and country (for example <i>Manufacturer · US</i>) or <i>Customer</i>. Items that are not about one company, such as regulatory data that is due or products that are not classified, say <b>Company-wide</b>.</li>
+      <li><b>Issue</b> has two lines. Line 1 says in plain words what is wrong and how many, for example <i>3 smelters need a decision</i>. Line 2 starts with the category (with its icon) and then the details that tell two similar rows apart: the file name, the date it was sent, the reporting year, the case number, and "replaces the 2 Dec file" when a supplier sent a second file. Hover over a cut-off line to read all of it.</li>
+      <li><b>Due</b> shows the due date, in red when it has passed, or "Not read yet" for a CMRT nobody has checked.</li>
+    </ul>
+    Click <b>Priority</b> in the heading to reverse the sort order. Click the arrow at the left of a row to open it and read the full detail; the <b>...</b> button at the right offers the same plus a shortcut to the supplier or customer page.</li>
+  <li><b>One item per incoming CMRT.</b> When a supplier sends a conflict minerals form, there used to be two items for the same file ("Review: CMRT ..." and "CMRT to read"). Now there is one: <i>New CMRT to read and check</i> with <span class="btn">Read &amp; check</span>. Once it has been read, the item becomes <i>CMRT checked: accept or reject it</i> with <span class="btn">Review</span>, and any flagged smelters get their own <i>N smelters need a decision</i> item.</li>
+  <li><b>Missing CMRT is grouped</b> (when grouped by priority). All suppliers with no current form appear as one row. The Supplier column says how many and names the first three (for example <i>5 suppliers · Brightline Asia, Corvid Ltd, Delta Parts and 2 more</i>). Open it to see each supplier with its own <span class="btn">Request CMRT</span> button.</li>
+  <li><b>Group by: Priority or Supplier.</b> <b>Priority</b> is one list, most urgent first. <b>Supplier</b> gives one block per supplier or customer, with its name, how many items it has and its highest priority, and all its items under it. The worst blocks come first, and company-wide items come last. Your choice is remembered for you.</li>
   <li><b>Request missing CMRTs (N)</b> (dark button, top right of the list) and <span class="btn">Request CMRTs</span> on the grouped row both open the list of suppliers who need a form. Press <span class="btn">Request documents</span> beside each one. <b>The app does not send email itself</b>; each request makes a private upload link and an email draft (see <a href="#requests">Document requests</a>).</li>
 </ul>
+<div class="example"><b class="l">Example (made-up names)</b>Marlin Industries sent a CMRT on 2 December and a corrected one on 4 December. With <b>Group by: Supplier</b> you see one <i>Marlin Industries · Manufacturer · US · 3 open items</i> block: <i>3 smelters need a decision</i> (CMRT_2026_Marlin.xlsx, sent 2 Dec, reporting year 2026), <i>CMRT checked: accept or reject it</i> (the same file) and <i>New CMRT to read and check</i> (CMRT_2026_Marlin_v2.xlsx, sent 4 Dec, replaces the 2 Dec file). Before this version, two of those rows looked the same and the supplier name was hidden until you opened them. Now you can see straight away that the newer file should be read first.</div>
 <p>Each row has one button that takes you straight to the work:</p>
 <table>
-  <tr><th style="width:30%">You see</th><th>What it means</th><th style="width:22%">Button</th></tr>
-  <tr><td>Screen &lt;party&gt;</td><td>That supplier or customer has never been checked against the lists, or is due for a re-check (the interval is a setting; the Screening page flags "re-screen due" after 30 days).</td><td><span class="btn">Screen now</span> runs the check immediately.</td></tr>
-  <tr><td>Screening list is out of date</td><td>The government lists were last loaded more than 14 days ago.</td><td><span class="btn">Refresh list</span> opens Regulatory data.</td></tr>
-  <tr><td>Possible list match</td><td>A party's name resembles a listed party. A person must decide whether it is the same one.</td><td><span class="btn">Review matches</span></td></tr>
+  <tr><th style="width:30%">Issue says</th><th>What it means</th><th style="width:22%">Button</th></tr>
+  <tr><td>Screening due</td><td>That supplier or customer has never been checked against the lists, or is due for a re-check (the interval is a setting; the Screening page flags "re-screen due" after 30 days).</td><td><span class="btn">Screen now</span> runs the check immediately.</td></tr>
+  <tr><td>Screening lists are out of date</td><td>The government lists were last loaded more than 14 days ago. Company-wide.</td><td><span class="btn">Refresh list</span> opens Regulatory data.</td></tr>
+  <tr><td>Possible list match to review</td><td>A party's name resembles a listed party. A person must decide whether it is the same one.</td><td><span class="btn">Review matches</span></td></tr>
   <tr><td>End user statement expires soon / expired</td><td>A customer you have shipped to in the last 12 months has a statement that ends within 30 days (the warning window is a setting) or has already ended. It is shown as urgent if the customer also has an order waiting.</td><td><span class="btn">Send new link</span> opens the customer's statement.</td></tr>
-  <tr><td>Data needs updating</td><td>A government list or review in the Data currency table is due.</td><td><span class="btn">Record check</span></td></tr>
+  <tr><td>(data source) is due soon / needs updating</td><td>A government list or review in the Data currency table is due. Company-wide.</td><td><span class="btn">Record check</span></td></tr>
   <tr><td>Order on hold</td><td>An order failed a check and cannot ship until someone decides.</td><td><span class="btn">Open</span></td></tr>
   <tr><td>Product needs classification</td><td>A product (SKU) has no approved export classification, or one is due for review.</td><td><span class="btn">Open</span></td></tr>
-  <tr><td>Document or ownership form to review</td><td>A supplier uploaded something that needs your decision.</td><td><span class="btn">Open</span></td></tr>
-  <tr><td>Missing CMRT</td><td>A supplier has no current conflict minerals form.</td><td><span class="btn">Request CMRT</span> opens the request form for that supplier.</td></tr>
-  <tr><td>Smelter flags</td><td>A supplier's form lists smelters that need a decision. The row shows the supplier, then the name of the CMRT file that was submitted and the date it was submitted; the number of flagged smelters is in the Details column.</td><td><span class="btn">Review flags</span> opens the supplier's Smelters tab.</td></tr>
-  <tr><td>CMRT to read</td><td>A form was uploaded but its smelters have not been read and checked yet.</td><td><span class="btn">Read &amp; check</span></td></tr>
-  <tr><td>Open request / request overdue</td><td>A supplier has not replied yet, or has not replied by the due date.</td><td><span class="btn">View request</span></td></tr>
-  <tr><td>Other cases</td><td>Items the app opened automatically.</td><td><span class="btn">Resolve</span></td></tr>
+  <tr><td>(document type) to review / CMRT checked: accept or reject it / Ownership form to review</td><td>A supplier sent something that needs your decision. Line 2 gives the file name, the date it was sent and whether it came through the supplier portal or was uploaded internally.</td><td><span class="btn">Review</span> opens the supplier's Documents &amp; requests tab.</td></tr>
+  <tr><td>No current CMRT on file</td><td>A supplier has no current conflict minerals form. Line 2 says whether a request is already out.</td><td><span class="btn">Request CMRT</span> opens the request form for that supplier.</td></tr>
+  <tr><td>N smelters need a decision</td><td>A supplier's form lists smelters still waiting for a decision. N counts only those not yet marked accepted or not in use. Line 2 names the exact CMRT file, when it was sent, its reporting year and the case number. The app finds the file through the case, so two forms from the same supplier are never mixed up.</td><td><span class="btn">Review flags</span> opens the supplier's Smelters tab.</td></tr>
+  <tr><td>New CMRT to read and check</td><td>A form was received but its smelters have not been read and checked yet.</td><td><span class="btn">Read &amp; check</span></td></tr>
+  <tr><td>Request overdue / Request due soon</td><td>A supplier has not replied by the due date, or the due date is near. Line 2 shows the last reminder.</td><td><span class="btn">View request</span></td></tr>
+  <tr><td>Waiting for supplier</td><td>A request that is not due yet (low priority). It is listed so that the Open requests card and the list always match. Line 2 shows when it was sent.</td><td><span class="btn">View request</span></td></tr>
+  <tr><td>Other cases</td><td>Items the app opened automatically. Line 2 gives the case number.</td><td><span class="btn">Resolve</span></td></tr>
 </table>
-<div class="tip">Items disappear when the underlying work is done. For example, a "Screen &lt;supplier&gt;" item clears after you screen that supplier, not when you tick something in Review.</div>
+<div class="tip">Items disappear when the underlying work is done. For example, a "Screening due" item clears after you screen that supplier, not when you tick something elsewhere.</div>
 
 <h3>Data currency</h3>
 <p>The <b>Data currency</b> table lives on <b>Regulatory data</b>, not on the Dashboard. Outside data and reviews go out of date, so the table shows, for each one, when it was last updated, when the next update is due, and a status: <span class="b g">Current</span>, <span class="b a">Due soon</span> or <span class="b r">Overdue</span>. It opens by itself when something needs attention. When anything is overdue, a small amber count appears beside <b>Regulatory data</b> in the Configuration menu (and on the wrench), and the Dashboard lists each overdue item.</p>
@@ -227,15 +254,28 @@
   <tr><td>Smelter list (RMAP)</td><td>90 days</td><td>Loaded from a file on Regulatory data.</td></tr>
   <tr><td>Tariff codes and programs</td><td>30 days</td><td>A person reviews the tariff schedule and notices, updates affected classifications, then presses <span class="btn">I checked this</span> and writes what was checked.</td></tr>
   <tr><td>Export control rules (Commerce)</td><td>90 days</td><td>A person reviews recent rule changes, then records the check.</td></tr>
-  <tr><td>Conflict minerals form version</td><td>1 year</td><td>A person checks the RMI site for a new CMRT template and uploads it with its version number (see <a href="#tplversion">CMRT template version</a>). If there is no newer version, press <span class="btn">No newer version</span> to record the check.</td></tr>
+  <tr><td>Conflict minerals form version</td><td>1 year</td><td>A person downloads the CMRT template from the RMI site and uploads the file with its version number (see <a href="#tplversion">CMRT template version</a>). If RMI has published nothing new, press <span class="btn">No newer version</span> in the upload window to record the check.</td></tr>
   <tr><td>Destination country rules</td><td>1 year</td><td>Review the Rules tab with counsel, then record the check.</td></tr>
   <tr><td>End user statement wording</td><td>1 year</td><td>Counsel confirms the wording, then record the check.</td></tr>
 </table>
 <p>Each recorded check keeps your name, the date and your note, and is included in the Audit page. The intervals above are starting assumptions; ask your database administrator to change them if your compliance lead prefers different ones. Until a manual item has been recorded for the first time it appears as a low-priority reminder rather than an urgent one.</p>
 
-<h3 id="tplversion">CMRT template version</h3>
-<p>On <b>Regulatory data</b>, the <i>Conflict minerals form version</i> row records which CMRT template we ask suppliers to use, not just that someone looked. Click <span class="btn">Upload template</span> (or <span class="btn">Upload new version</span>), choose the Excel file RMI publishes, and check the version number. The app reads the newest entry on the file's <i>Revision</i> sheet (the last row under REVISION and RELEASE DATE) and fills in the version number and the release date; correct them if they are wrong. The "1.0" shown inside the form itself is not used. You can also add a note. The file is kept, the row shows <i>Current: version X · issued (date)</i>, and older versions stay under <b>Earlier versions</b> with a <span class="btn">Download</span> button. Saving also records the yearly check, with your name and the date, in the Audit page.</p>
-<p>If you check the RMI site and there is no newer version, press <span class="btn">No newer version</span>. That records the check and keeps the current version. The current version is the one quoted in CMRT request emails, reminders and correction requests (see Requests). Version numbers must be unique: to log another check of a version you already have, use <span class="btn">No newer version</span>. This needs database part 18; until it is run, the row keeps the old <span class="btn">I checked this</span> button.</p>
+<h3 id="tplversion">CMRT template version and template files</h3>
+<div class="purpose"><b>Purpose</b>Keep the actual template file we ask suppliers to fill in, not just a note that someone looked. Suppliers are asked for the version on file, and every version we have used stays available for download if an auditor or supplier asks which form applied when.</div>
+<p>On <b>Regulatory data</b>, the <i>Conflict minerals form version</i> row is updated by uploading the template file; it has no "I checked this" button. Click <span class="btn">Upload template</span> (or <span class="btn">Upload new version</span>), choose the Excel file RMI publishes, and check the version number. The app reads the newest entry on the file's <i>Revision</i> sheet (the last row under REVISION and RELEASE DATE) and fills in the version number and the release date; correct them if they are wrong. The "1.0" shown inside the form itself is not used. You can also add a note. Saving keeps the file, makes it the current version, and records the yearly check, with your name and the date, in the Audit log.</p>
+<p><b>CMRT template files</b> is a table under the data sources that lists <b>every template uploaded to the app</b>, newest first:</p>
+<table>
+  <tr><th style="width:26%">Column</th><th>Meaning</th></tr>
+  <tr><td>Version</td><td>The template version, for example 6.5.</td></tr>
+  <tr><td>File</td><td>The file name, with your note under it if you wrote one.</td></tr>
+  <tr><td>Released by RMI</td><td>The release date read from the template (or typed in), or <i>Not recorded</i>.</td></tr>
+  <tr><td>Uploaded to the app</td><td>The date and time the file was uploaded.</td></tr>
+  <tr><td>Uploaded by</td><td>Who uploaded it (admins see everyone's name; others see their own).</td></tr>
+  <tr><td>Status</td><td><span class="b g">Current</span> is the version quoted in CMRT request emails, reminders and correction requests; older ones are <span class="b n">Earlier</span>.</td></tr>
+  <tr><td>Download</td><td>Opens the stored file.</td></tr>
+</table>
+<p>If you check the RMI site and there is no newer version, open the upload window and press <span class="btn">No newer version</span>. That records the yearly check without a new file. Version numbers must be unique, so to log another check of a version you already have, use that button. This needs database part 18; until it is run, the row explains that and the table does not appear.</p>
+<div class="example"><b class="l">Example</b>In April RMI publishes CMRT 6.5. You download RMI_CMRT_6.5.xlsx, click <span class="btn">Upload new version</span> on Regulatory data and choose the file. The app reads "6.5" and the release date from the Revision sheet; you add the note "Downloaded from the RMI site" and save. The template files table now shows 6.5 as Current and 6.4 as Earlier, both with Download buttons, and new CMRT requests ask suppliers for version 6.5.</div>
 
 <h2 id="suppliers">Suppliers <small>(top bar)</small></h2>
 <h3>The supplier page</h3>
@@ -247,11 +287,11 @@
   <li><b>Tabs:</b> Overview, Documents &amp; requests (accept or reject uploads, send reminders), Smelters (open the checked declarations), Products (SKUs, only when Trade compliance is on), Contacts and History (the latest changes; the full record is in Records &gt; Audit log).</li>
 </ul>
 <div class="purpose"><b>Purpose</b>The master list of the companies we buy from, with the status of their conflict minerals paperwork at a glance.</div>
-<div class="example"><b class="l">Example (made-up names)</b>A customer emails: "Send us your conflict minerals declaration for this year." You open Suppliers and see at a glance which suppliers have a current form (green), which have expired, and which have flagged smelters. You know within minutes who to chase and can answer the customer truthfully.</div>
+<div class="example"><b class="l">Example (made-up names)</b>A customer emails: "Send us your conflict minerals declaration for this year." You open Suppliers, choose <b>Sort by: Compliance status</b>, and see at a glance which suppliers need action, which are in progress and which are compliant. You know within minutes who to chase and can answer the customer truthfully.</div>
 <table>
   <tr><th style="width:24%">Column</th><th>Meaning</th></tr>
-  <tr><td>Supplier</td><td>The name (click it to open the supplier's page), then country, active products (when Trade compliance is on) and the contact. Click the heading to sort A to Z or Z to A.</td></tr>
-  <tr><td>Type</td><td>Manufacturer, Distributor or Internal (see <a href="#suptypes">Supplier types and groups</a>).</td></tr>
+  <tr><td>Supplier</td><td>The name (click it to open the supplier's page), then country, active products (when Trade compliance is on) and the contact. When the list is not shown as a group tree, the supplier's group is shown here too, with a folder icon. Click the heading to sort by name, A to Z or Z to A. A supplier group appears as its own row with a folder icon (see <a href="#sortgroup">Sorting, grouping and supplier groups</a>).</td></tr>
+  <tr><td>Type</td><td>Manufacturer, Distributor or Internal (see <a href="#suptypes">Supplier types and groups</a>). A group row says <i>Group</i>.</td></tr>
   <tr><td>Compliance status</td><td><span class="b r">Action needed</span>: the conflict minerals form is missing, expired, waiting for review or accepted with gaps, smelters are flagged, or a screening match is open. <span class="b a">In progress</span>: the only things left are an open request or a supplier not screened yet. <span class="b g">Compliant</span>: nothing is open.</td></tr>
   <tr><td>Open issues</td><td>How many issues the supplier has.</td></tr>
   <tr><td>Open issues (smelters)</td><td>Smelter review counts only smelters still waiting for a decision. Once every flagged smelter is marked <i>Accepted after review</i> or <i>Supplier confirmed not in use</i> the tag disappears (needs database part 19).</td></tr>
@@ -263,10 +303,30 @@
 <ul>
   <li><span class="btn">+ Add supplier</span> creates a supplier.</li>
   <li><span class="btn">Import suppliers</span> adds or updates many suppliers from a CSV file. A preview shows how many are new, how many will be updated and which rows are skipped (and why) before anything is saved. The <b>...</b> button at the top right holds <span class="btn">Export suppliers (CSV)</span>, which downloads all suppliers with their first active contact in the same columns so you can edit the file and import it back, and <span class="btn">Screen all parties</span> (when screening is on).</li>
-  <li><b>Cards</b> across the top: <b>Total suppliers</b>, <b>Compliant</b> (with its share of all suppliers), <b>Missing CMRT</b> (with its share), <b>Smelter reviews</b> and <b>Open requests</b>. Click a card to show only those suppliers; click it again to show everyone. The Compliant percentage can differ from the Dashboard's, because here a supplier with an open screening match is not compliant.</li>
-  <li><b>Filters, one row:</b> <b>Search</b>, <b>Compliance status</b>, <b>Issue type</b>, <b>CMRT year</b> (the reporting years found in the suppliers' declarations), <b>Type</b> and <b>Group</b> (the Group filter only appears once a group exists). Each drop-down is a checklist, so you can tick <b>several</b> choices at once (a supplier shows if it matches any of them); every choice has an icon and a count, the list stays open while you tick, <b>Clear selection</b> resets that one, and clicking elsewhere closes it. <b>Clear filters</b> resets everything. Under the table, <b>Rows per page</b> lets you show 10, 25, 50 or All suppliers. Your choice is remembered for you (it follows you to another computer once database part 17 is installed). Use the page buttons when there is more than one page.</li>
+  <li><b>Cards</b> across the top: <b>Total suppliers</b>, <b>Compliant</b> (with its share of all suppliers), <b>Missing CMRT</b> (with its share), <b>Smelter reviews</b> and <b>Open requests</b>. Click a card to show only those suppliers; click it again to show everyone. The card you clicked also appears on the Filtering by line. The Compliant percentage can differ from the Dashboard's, because here a supplier with an open screening match is not compliant.</li>
+  <li><b>Filters:</b> <b>Search</b> (name, country, group or contact), <b>Compliance status</b>, <b>Issue type</b>, <b>CMRT year</b> (the reporting years found in the suppliers' declarations), <b>Type</b> and <b>Group</b> (the Group filter only appears once a group exists), then <b>Sort by</b> and <b>Group by</b> (next section). On a normal screen they take two rows. Each filter drop-down is a checklist, so you can tick <b>several</b> choices at once (a supplier shows if it matches any of them); every choice has an icon and a count, the list stays open while you tick, <b>Clear selection</b> resets that one, and clicking elsewhere closes it. Filters in use turn blue, and the <b>Filtering by</b> line above the table lists them with <b>Clear all</b> (see <a href="#filters">Filtering and clearing</a>). Under the table, <b>Rows per page</b> lets you show 10, 25, 50 or All rows. Your choice is remembered for you (it follows you to another computer once database part 17 is installed). Use the page buttons when there is more than one page.</li>
   <li>The <b>next action button</b> on each row does the most useful next thing (see the table above). Click the supplier's name to open its page. The <b>...</b> button on a row offers <span class="btn">Edit</span>, which fixes a name, country, address or notes, sets the <b>supplier type</b> and <b>group</b>, and holds the supplier's single contact (name, email, optional phone and job title). A supplier can only be asked for documents once it has a contact. Inside it, <b>Deactivate</b> hides a supplier you no longer use (nothing is deleted, and it stops being re-screened), and an admin can <b>Merge into another...</b>.</li>
 </ul>
+
+<h3 id="sortgroup">Sorting, grouping and supplier groups</h3>
+<div class="purpose"><b>Purpose</b>Put the suppliers that need you at the top, or keep companies that belong together side by side, without losing sight of either.</div>
+<p><b>Sort by</b> decides the order:</p>
+<table>
+  <tr><th style="width:28%">Sort by</th><th>Order</th></tr>
+  <tr><td>Name A to Z / Name Z to A</td><td>Alphabetical. Clicking the <b>Supplier</b> column heading switches between these two.</td></tr>
+  <tr><td>Compliance status</td><td><span class="b r">Action needed</span> first, then <span class="b a">In progress</span>, then <span class="b g">Compliant</span>; alphabetical within each.</td></tr>
+  <tr><td>Most open issues</td><td>The supplier with the most open issues first.</td></tr>
+</table>
+<p><b>Group by</b> decides how the list is arranged:</p>
+<table>
+  <tr><th style="width:28%">Group by</th><th>What you see</th></tr>
+  <tr><td><b>Supplier group</b> (the default)</td><td>A supplier group is an ordinary row in the list, with a folder icon, sorted among the suppliers that have no group. The group row adds up its suppliers: its status is the <b>least compliant</b> supplier's status, <b>Open issues</b> is the total, the issue tags carry counts (for example <i>Missing CMRT (2)</i>), and <b>CMRT valid until</b> shows the <b>earliest</b> expiry. Click the group's name, its arrow or <span class="btn">Show suppliers</span> to open it: its suppliers appear underneath, indented and joined by tree lines, sorted the same way as the main list. <span class="btn">Hide suppliers</span> closes it. Groups start closed. <b>Expand all</b> / <b>Collapse all</b> opens or closes every group. While you search, groups with matching suppliers open by themselves so you can see the matches. When filters hide some of a group's suppliers, the group row says, for example, "2 of 3 suppliers match" and its totals count only those.</td></tr>
+  <tr><td><b>Compliance status</b></td><td>Three sections, Action needed, In progress and Compliant, each with a heading and a count. Groups are not shown as rows here: each supplier shows its group name beside its country instead, so a compliant supplier never sits under "Action needed" because of a group.</td></tr>
+  <tr><td><b>None</b></td><td>One flat list in the chosen order, each supplier showing its group name.</td></tr>
+</table>
+<p><b>Paging:</b> with supplier groups, a group counts as one row, so an open group always stays on one page with its suppliers. The line under the table says, for example, "Showing rows 1-10 of 14 (22 suppliers; a group counts as one row)".</p>
+<p>Sort by, Group by and which groups are open are remembered for you, like rows per page.</p>
+<div class="example"><b class="l">Example (made-up names)</b>STW Group has three suppliers: STW Controls GmbH (no CMRT, so Action needed), STW Sensors (a distributor with an open request, In progress) and STW Tools (internal, In progress until it is screened). With <b>Sort by: Compliance status</b> and <b>Group by: Supplier group</b>, the <i>STW Group</i> row sits among the Action needed suppliers, says <i>3 suppliers</i>, shows <span class="b r">Action needed</span>, 6 open issues and the tags <i>Missing CMRT (1) · Open request (2) · Not screened (3)</i>. Click it and the three suppliers appear underneath, STW Controls GmbH first. Switch to <b>Group by: Compliance status</b> and STW Controls GmbH moves to the Action needed section while the other two sit under In progress, each labelled <i>STW Group</i>.</div>
 
 <h3 id="suptypes">Supplier types and groups</h3>
 <p>Not every supplier makes a product that contains conflict minerals, so each supplier has a <b>type</b>. Set it when you add the supplier, or later under <span class="btn">Edit</span>.</p>
@@ -279,8 +339,7 @@
 <ul>
   <li>Suppliers that do not need a CMRT stay in the list. With no CMRT on file they show <b>Not required</b> in the CMRT column and are not counted as missing, in the Dashboard percentage or in the Dashboard to-do list. If one sends a CMRT anyway, you can still upload, read and review it as usual.</li>
   <li>Every supplier that existed before this feature was set to Manufacturer, so nothing changed until you reclassify. A supplier with no type is treated as a manufacturer.</li>
-  <li>A <b>group</b> is a name you choose (for example <i>STW</i> or <i>Topcon</i>). Suppliers with the same group name are shown together under a heading on the Suppliers list. It is cosmetic: nothing is merged and each supplier keeps its own records. Type a new name or pick an existing one in the Group box under Edit. The <b>Groups: on/off</b> button above the table (it appears once a group exists) switches the grouped view on or off, and the Group filter shows only the groups you tick.</li>
-  <li><b>Collapsing groups.</b> Each group heading shows how many suppliers it holds and adds up their open issues (for example "3 open issues: 1 missing CMRT, 2 not screened"), or "No open issues". Click a heading to collapse or expand that group; a collapsed group still shows its heading and total, so you can scan the list at a glance. <b>Collapse all</b> / <b>Expand all</b> sits beside the Groups button. The totals follow your filters. Rows per page counts only the rows you can see. Your Groups, collapsed groups and rows per page choices are remembered for you.</li>
+  <li>A <b>group</b> is a name you choose (for example <i>STW</i> or <i>Topcon</i>). Suppliers with the same group name are shown together as a group row on the Suppliers list (see <a href="#sortgroup">Sorting, grouping and supplier groups</a>). It is cosmetic: nothing is merged and each supplier keeps its own records. Type a new name or pick an existing one in the Group box under Edit. The Group filter shows only the groups you tick; <i>No group</i> shows the suppliers without one.</li>
   <li>The CSV import and export have two extra columns, <code>type</code> (manufacturer, distributor or internal) and <code>group</code>. Leave <code>type</code> blank on a new supplier to make it a manufacturer.</li>
 </ul>
 
@@ -295,7 +354,7 @@
 <h3 id="uploadcmrt">Uploading a CMRT for a supplier</h3>
 <p>Sometimes a supplier sends the conflict minerals form by email or another way instead of using their private link. Open the supplier's page and click <span class="btn">Upload CMRT</span>. Choose the Excel file, optionally enter the date on the form and a note (for example "sent by email on 3 Dec"), and press <b>Upload</b>. If the supplier has an open request, you can pick it from <b>Mark this request as received</b> and it is closed out for you.</p>
 <ul>
-  <li>The form is saved like any other upload: it appears on the supplier's <b>Documents &amp; requests</b> tab as <i>Waiting for review</i> and on the Dashboard, and still needs someone to read it (<span class="btn">Read &amp; check smelters</span>, offered right after the upload) and then accept, accept with gaps or reject it.</li>
+  <li>The form is saved like any other upload: it appears on the supplier's <b>Documents &amp; requests</b> tab as <i>Waiting for review</i> and on the Dashboard as <i>New CMRT to read and check</i>, and still needs someone to read it (<span class="btn">Read &amp; check smelters</span>, offered right after the upload) and then accept, accept with gaps or reject it.</li>
   <li><b>The record says an internal user uploaded it, not the supplier.</b> The document's source is <i>Uploaded by an internal user</i> (the list shows "uploaded internally"), its note names you, and the Audit log entry shows your email and the wording "Uploaded by an internal user (your email), not by the supplier". Forms the supplier uploads themselves show as received from the supplier portal.</li>
   <li>This is for conflict minerals forms only. Other documents are still requested through the supplier portal.</li>
 </ul>
@@ -306,6 +365,7 @@
 <div class="flow"><span>Suppliers → Request documents</span><i>→</i><span>App creates a private upload link</span><i>→</i><span>You email the link</span><i>→</i><span>Supplier uploads</span><i>→</i><span>You review it</span></div>
 <ul>
   <li><b>CMRT template version.</b> When you request a CMRT, the email draft also asks the supplier to use the current template version (for example "Please use version 6.5 of the RMI Conflict Minerals Reporting Template (CMRT)"). The same line is added to reminders and to requests for a corrected CMRT. The request window shows which version will be quoted. If none is recorded yet, the email simply leaves the line out.</li>
+  <li><b>What you can ask for</b> depends on which features are on (Configuration &gt; Features). Conflict minerals documents (CMRT, EMRT, policies) are always offered. Trade compliance documents (certificate of origin, certificate of conformance, export classification statement, TAA/BAA certificate and so on) are offered only while trade compliance is on. <b>Ownership statement</b> is offered only while party screening is on: instead of a file, the supplier fills in a short form about who owns the company (see <a href="#portal">The supplier portal</a>). The database checks the same rule, so a supplier cannot send a document type that belongs to a feature that is off.</li>
   <li><b>Creating a request</b> logs it as sent and generates a private link for the supplier. <b>The app does not send email itself.</b> It opens a pre-written email draft in your mail program, or you can copy the link. The link is shown only once, so copy or send it right away. You can start a request from the supplier's page, from <span class="btn">Request documents</span> on the Suppliers list, or from the Dashboard (<span class="btn">Request CMRT</span> or <span class="btn">Request missing CMRTs</span>).</li>
   <li>Each request shows the <b>date and time it was sent</b>, its due date and the last reminder. The same sent time is a column on the Open document requests list.</li>
   <li><span class="btn">Remind</span> makes a fresh link and a reminder email draft.</li>
@@ -323,8 +383,8 @@
 <h3>The steps, in order</h3>
 <ol>
   <li><b>RMAP smelter list.</b> Shows when it was last loaded. To update it, use <b>Regulatory data</b>: download the latest Smelter Reference List from RMI and click <span class="btn">Load newer list</span> there. Do this a few times a year, and before the annual customer reporting cycle.</li>
-  <li><b>CMRTs waiting to be read.</b> Forms suppliers have uploaded but the app has not yet read appear on the Dashboard under <b>Smelter reviews</b> as <i>CMRT to read</i>. Click <span class="btn">Read &amp; check</span>. The app extracts the smelter table and compares each one to the list.</li>
-  <li><b>Flagged smelters.</b> Suppliers with smelters that need a decision appear under <b>Smelter reviews</b> as <i>Smelter flags</i>. Click <span class="btn">Review flags</span> to open the supplier's Smelters tab. There, <b>Checked declarations</b> defaults to <i>Needs attention</i>; switch to <i>All</i> to see past years, filter by year, and optionally show archived items.</li>
+  <li><b>CMRTs waiting to be read.</b> Forms suppliers have uploaded but the app has not yet read appear on the Dashboard under <b>Smelter reviews</b> as <i>New CMRT to read and check</i>, with the file name and the date it was sent. Click <span class="btn">Read &amp; check</span>. The app extracts the smelter table and compares each one to the list.</li>
+  <li><b>Flagged smelters.</b> Suppliers with smelters that need a decision appear under <b>Smelter reviews</b> as <i>N smelters need a decision</i>. Click <span class="btn">Review flags</span> to open the supplier's Smelters tab. There, <b>Checked declarations</b> defaults to <i>Needs attention</i>; switch to <i>All</i> to see past years, filter by year, and optionally show archived items.</li>
 </ol>
 
 <h3>Smelter results</h3>
@@ -361,15 +421,20 @@
   <tr><td><span class="b r">Reject</span></td><td>Unusable. The supplier will need to send another.</td></tr>
 </table>
 <h3>Ownership forms <small>(supplier page &gt; Screening)</small></h3>
-<p><i>The supplier portal does not currently show the ownership section, so suppliers cannot submit new ownership forms; any already submitted still appear here.</i> Suppliers can certify who owns them. Ownership matters because sanctions rules (for example OFAC's "50 percent rule") can apply to a company owned by listed parties even when the company itself is not listed. Review the named owners, then <span class="btn">Accept &amp; screen owners</span> (the owners are added and screened) or <span class="btn">Send back</span>.</p>
+<p>To get one, send the supplier a request of the type <b>Ownership statement</b> (only offered while party screening is on); the portal then shows them the ownership form. Suppliers can certify who owns them. Ownership matters because sanctions rules (for example OFAC's "50 percent rule") can apply to a company owned by listed parties even when the company itself is not listed. Review the named owners, then <span class="btn">Accept &amp; screen owners</span> (the owners are added and screened) or <span class="btn">Send back</span>.</p>
 
 <h2 id="portal">The supplier portal (what suppliers see)</h2>
-<div class="purpose"><b>Purpose</b>A simple page where suppliers upload what we asked for, without needing an account or password.</div>
+<div class="purpose"><b>Purpose</b>A simple page where suppliers send exactly what we asked for, without needing an account or password, and without being shown anything else.</div>
 <ul>
-  <li>The supplier opens the private link you sent, sees what is requested, and uploads the file. The ownership and parent companies section is switched off for now, so suppliers see only their requests and the upload box.</li>
-  <li>Links expire. Each is tied to one supplier and one request. If a link expires or is lost, use <span class="btn">Remind</span> on Requests to make a fresh one.</li>
-  <li>Uploads appear in <b>Review</b>. Suppliers see only their own request, never other data in the app.</li>
+  <li><b>One tab per request.</b> The supplier opens the private link you sent and sees a tab for each open request on that link, for example <i>Conflict minerals (CMRT)</i>, <i>Ownership statement</i> or <i>Certificate of origin</i>. Each tab shows our message and the due date. A line at the top says how many items are still open.</li>
+  <li><b>Only what was requested.</b> A link sent from <span class="btn">Request CMRT</span> shows only the CMRT, with no tab bar at all. There is no general upload box and no document-type list: a file uploaded in a tab is saved as the type that was requested, and the database refuses any other type. A link made with "Send link" (not tied to one request) shows every open request for that supplier as tabs.</li>
+  <li><b>Upload tabs</b> have a drop zone (for a CMRT, Excel files only), an optional date on the document and an optional note. When a file is received, the tab gets a green check and the request is marked <span class="b g">Received</span> in the app. The supplier can still add a missing file in the same tab.</li>
+  <li><b>Ownership statement tab</b> appears only when you requested an ownership statement and party screening is on. It is the form where the supplier lists parent companies and owners at or above the threshold (or ticks that there are none) and certifies it. Submitting it marks the request received; you review it on the supplier's Screening tab.</li>
+  <li><b>Trade compliance documents</b> appear only while trade compliance is on. If a feature is turned off after a request was sent, that request no longer appears on the portal.</li>
+  <li><b>Nothing open:</b> if every request on the link has been received or closed, the page says nothing is needed right now.</li>
+  <li>Links expire. If a link expires or is lost, use <span class="btn">Remind</span> on the request to make a fresh one. Suppliers see only their own requests, never other data in the app.</li>
 </ul>
+<div class="example"><b class="l">Example (made-up names)</b>You send Marlin Industries a CMRT request. J. Ortiz opens the link and sees one card, <i>2026 Conflict Minerals Reporting Template</i>, with your note to use version 6.5 and the due date, and a box saying "Drag your CMRT here". Nothing about screening or trade documents appears. A month later you also need an ownership statement and a certificate of origin, so you send a general link: Marlin now sees three tabs, with a green check already on the CMRT tab once that file is in.</div>
 
 <h3>Customers signing an end user statement</h3>
 <p>Customers get a different private link, which opens the end user statement page instead of an upload page. They read it, fill in the end user and end use, sign, and see a confirmation they can print. Nothing else in the app is visible to them.</p>
@@ -378,7 +443,7 @@
 <p>One page for the outside information the app depends on: the restricted party list, the smelter list, tariff codes, export control rules, your destination country list, the end user statement wording and the form version. For each one it shows when it was last updated, when it is next due, and whether it is current.</p>
 <ul>
   <li><b>Cards</b> across the top: <b>Data sources</b> (all of them), <span class="b g">Up to date</span>, <span class="b a">Update due</span> (due soon, or never recorded) and <span class="b r">Action needed</span> (overdue). Click a card to show only those rows; click it again to show all. The <b>About regulatory data</b> card is a reminder of what the page is for.</li>
-  <li><b>Search, Source and Status, one row.</b> Search narrows the list as you type. <b>Source</b> and <b>Status</b> are checklists, so you can tick several choices at once (each has an icon and a count). Source is <b>Government lists</b> (lists you load from a downloaded file: the screening list and the smelter list) or <b>Reference data</b> (rules and notices that a person reviews: tariff codes, export control rules, country list, statement wording, form version). <b>Clear filters</b> resets everything. Click the <b>Data source</b> heading to sort by name.</li>
+  <li><b>Search, Source and Status, one row.</b> Search narrows the list as you type; the X in the box (or Esc) empties it. <b>Source</b> and <b>Status</b> are checklists, so you can tick several choices at once (each has an icon and a count). Source is <b>Government lists</b> (lists you load from a downloaded file: the screening list and the smelter list) or <b>Reference data</b> (rules and notices that a person reviews: tariff codes, export control rules, country list, statement wording, form version). Filters in use turn blue and are listed on the <b>Filtering by</b> line above the table, where <b>Clear all</b> resets everything (see <a href="#filters">Filtering and clearing</a>). Click the <b>Data source</b> heading to sort by name.</li>
   <li><b>The action button on each row.</b> For a list, <span class="btn">Load list</span> (or <span class="btn">Load newer list</span>): pick the downloaded file. This is the only place lists are loaded; the Dashboard and the supplier pages only show when each list was last loaded. For a rule or notice, <span class="btn">I checked this</span>: write what you checked. The note and date are saved permanently.</li>
   <li><b>The ... button on a row</b> opens <b>Details</b> (what the item is, what to do, when it was last done) and, when the source has a web address, <b>Open the source</b>.</li>
   <li><span class="btn">Refresh</span> reloads the statuses. The <b>Dashboard</b> also shows a reminder when something is due or overdue.</li>
@@ -390,7 +455,7 @@
 <div class="example"><b class="l">Example (made-up names)</b>A customer's auditor asks: "Who approved the classification for XYZ-2, and when?" You search the Audit log for that item and see the person, the date and what changed. Entries cannot be edited or deleted, and each is linked to the one before it, so any tampering would show.</div>
 <ul>
   <li>Five cards at the top count the events in the chosen period: <b>Total events</b>, <b>User actions</b> (done by a signed-in person), <b>Imports</b>, <b>Data updates</b> and <b>Security &amp; access</b>, each with its share of the total. Click a card to see only those events; click Total events to see everything.</li>
-  <li>One row of filters: <b>Search</b> (user, object or record ID; it does not search inside the description text), <b>Event type</b>, <b>Object</b> and <b>User</b> (each is a multi-select with an icon on every option and a count), and <b>Date range</b> (last 7, 30 or 90 days, last 12 months, all time, or a custom From and To). <b>Clear filters</b> resets the search and the drop-downs.</li>
+  <li>One row of filters: <b>Search</b> (user, object or record ID; it does not search inside the description text; the X or Esc empties it), <b>Event type</b>, <b>Object</b> and <b>User</b> (each is a multi-select with an icon on every option and a count), and <b>Date range</b> (last 7, 30 or 90 days, last 12 months, all time, or a custom From and To). Filters in use turn blue and are listed on the <b>Filtering by</b> line, with the number of matching events; <b>Clear all</b> resets the search and the drop-downs (the date range stays as you set it).</li>
   <li>The table shows date and time (click the heading to flip the order), the user, an event-type pill, the object, and a one-line description. Event types are <span class="b g">Create</span>, <span class="b">Import</span>, <span class="b">Update</span>, <span class="b">Request</span>, <span class="b g">Resolve</span>, <span class="b">Access</span> (private-link visits and user-account changes) and <span class="b r">Delete</span>. The type is worked out from what was recorded, so a few entries may land in a broader type than you expect.</li>
   <li>The <b>...</b> menu on a row opens <span class="btn">Details</span> (before and after values, entry number and hashes) or limits the table to that user.</li>
   <li>The table shows <b>50 events per page</b>, loaded one page at a time so the page opens quickly however large the log grows. Under the table, <b>First</b> and <b>Previous</b> buttons, page numbers with <b>...</b> before the last page (for example 1 2 3 4 5 ... 298), and <b>Next</b> and <b>Last</b> buttons. The line at the left says which events you are seeing and how many match in all.</li>
@@ -553,7 +618,7 @@ MLN-1234,EAR,7A994,9031.80.8085,US,supplier_stated,Per supplier classification l
   <tr><td>A3</td><td>Domestic orders (destination United States) skip the licence determination and end user statement checks.</td></tr>
   <tr><td>A4</td><td>Default levels per check, below.</td></tr>
   <tr><td>A5</td><td>Records are kept five years from the later of the order date and ship date (the date of the last re-export or end of the transaction if known). Confirm the starting point under 15 CFR 762.6 with counsel.</td></tr>
-  <tr><td>A6</td><td>The Dashboard's Compliance percentage counts only suppliers that must provide a CMRT (manufacturers), and counts one as compliant only when its latest CMRT is <i>accepted</i> (not "accepted with gaps"), has not expired, and has no open flagged smelters. Confirm this definition with your compliance lead.</td></tr>
+  <tr><td>A6</td><td>The Dashboard's Compliance percentage is the share of all active suppliers whose status on the Suppliers page is Compliant: nothing open (no missing, expired, unreviewed or "accepted with gaps" CMRT where one is required, no smelters to decide, no open screening match, no open request, screened). Distributors and internal suppliers count, because they need no CMRT. Confirm this definition with your compliance lead.</td></tr>
 </table>
 <table>
   <tr><th style="width:34%">Check</th><th style="width:14%">Default</th><th>Why</th></tr>
@@ -593,6 +658,7 @@ MLN-1234,EAR,7A994,9031.80.8085,US,supplier_stated,Per supplier classification l
   <tr><td>A screening match came up. Is the customer on a list?</td><td>Probably not. Names are matched loosely, so most possible matches are different companies. You compare the details, decide, and write down why.</td></tr>
   <tr><td>I made a mistake. Can I delete it?</td><td>Usually not, on purpose. Evidence cannot be changed or removed. Correct it by adding a new version or a note, and deactivate things instead of deleting them. The history of the correction is part of the record.</td></tr>
   <tr><td>What if I am not sure?</td><td>Leave it on hold and ask your compliance lead or counsel. The app is built so that "hold and ask" is cheap and shipping by mistake is hard.</td></tr>
+  <tr><td>Why does a list look shorter than I expected?</td><td>Something is probably filtering it. Look for blue drop-downs, a blue search box or the blue <b>Filtering by</b> line above the list, and click <b>Clear all</b>. See <a href="#filters">Filtering and clearing</a>.</td></tr>
   <tr><td>What does the app not do?</td><td>It does not decide whether a licence is needed, whether a product meets the Trade Agreements Act, or whether a purchase order is a standard FAR Part 12 order. It makes sure a person has decided, and keeps the evidence.</td></tr>
   <tr><td>Where did Suppliers, Government data and Records go?</td><td>They are top-bar tabs again: Suppliers, Regulatory data (the new name for Government data) and Audit log. Products, Classifications, Customers, Rules and Customs records are in the Trade compliance menu. The wrench (Configuration) now holds only Features, Organization and User Management.</td></tr>
 </table>
@@ -614,7 +680,8 @@ MLN-1234,EAR,7A994,9031.80.8085,US,supplier_stated,Per supplier classification l
   <li><b>Roles.</b> Users have a role on their profile. Admins can approve ITAR classifications, release ITAR orders, and edit the Rules tab (shipment-check levels, end user statement wording and destinations). Other users can read and perform the routine work. Role names are shown in the person-icon menu at the top right.</li>
   <li><b>Settings</b> (stored in the database) include screening match thresholds, how many days before the list is "out of date" (14), re-screening interval (30 days), and customs retention years (5). Change these with your compliance lead, not casually.</li>
   <li><b>Protected data.</b> Screening lists, audit entries and approved classifications are write-protected. They can only change through the app's built-in actions, which is why the history can be trusted.</li>
-  <li><b>Setup.</b> The database is built by running the numbered SQL files (parts 1 through 19; part 10 adds end user statements and the order file, part 11 data currency and the expiry alerts, part 14 the feature flags, part 15 admin access for Configuration, part 16 audit log indexes, part 17 supplier type and group, per-person settings and live updates, part 18 the CMRT template version, part 19 the smelter review count) in order in the Supabase SQL editor. Each is safe to re-run. The app is a single <code>index.html</code> plus a supplier <code>portal.html</code>, with connection keys in the <code>CFG</code> block at the top of each. Keep your own keys when replacing a file with a newer version. The Dashboard also reads the <code>v_supplier_status</code> and <code>v_open_work</code> views.</li>
+  <li><b>Setup.</b> The database is built by running the numbered SQL files (parts 1 through 20; part 10 adds end user statements and the order file, part 11 data currency and the expiry alerts, part 14 the feature flags, part 15 admin access for Configuration, part 16 audit log indexes, part 17 supplier type and group, per-person settings and live updates, part 18 the CMRT template version, part 19 the smelter review count, part 20 the portal request tabs, the ownership statement request and deleting users) in order in the Supabase SQL editor. Each is safe to re-run. The app is a single <code>index.html</code> plus a supplier <code>portal.html</code>, with connection keys in the <code>CFG</code> block at the top of each. Keep your own keys when replacing a file with a newer version. The Dashboard also reads the <code>v_supplier_status</code> and <code>v_open_work</code> views.</li>
+  <li><b>Per-person settings.</b> Rows per page, the Dashboard's Group by, and the Suppliers Sort by, Group by and open groups are saved per person in the settings table from part 17 (and in the browser if part 17 is missing). Version 1.26.0 needs database part 20 (and part 18 for template files).</li>
   <li><b>Not yet built.</b> Automatic emailing of requests, scheduled nightly list loading, a customer-facing report page, and the ability to create new user logins from inside the app (new people are still added in Supabase; see User Management).</li>
 </ul>
 
@@ -653,6 +720,7 @@ MLN-1234,EAR,7A994,9031.80.8085,US,supplier_stated,Per supplier classification l
   <tr><td>SHA-256</td><td>A fingerprint calculated from a file's contents. If even one character changes, the fingerprint changes.</td></tr>
   <tr><td>Product (SKU)</td><td>Stock keeping unit. One part number. The app writes "Product (SKU)" so the two words are understood as the same thing.</td></tr>
   <tr><td>Smelter</td><td>A refinery that processes ore or scrap into metal.</td></tr>
+  <tr><td>Supplier group</td><td>A name you give several suppliers so they are shown together as one row on the Suppliers list. Nothing is merged.</td></tr>
   <tr><td>TAA</td><td>Trade Agreements Act. Requires products sold to the US government to come from designated countries.</td></tr>
   <tr><td>USML</td><td>United States Munitions List. The list of items controlled under ITAR.</td></tr>
 </table></div>
@@ -660,6 +728,8 @@ MLN-1234,EAR,7A994,9031.80.8085,US,supplier_stated,Per supplier classification l
 <h2 id="versions">Version history</h2>
 <table>
   <tr><th style="width:14%">Version</th><th style="width:16%">Date</th><th>Change</th></tr>
+  <tr><td>1.26.0</td><td>9 Dec 2026</td><td>Applies to app 1.26.0, portal 1.2.0 and database part 20. <b>Dashboard cards</b> now count exactly like the Suppliers cards (Compliance = suppliers with nothing open; Missing CMRT, Smelter reviews and Open requests = suppliers with that issue), and requests not yet due are listed as low priority. <b>CMRT template:</b> the row is updated only by uploading the file, and a new <b>CMRT template files</b> table lists every version with release date, upload date, uploader and Download. <b>Supplier portal:</b> one tab per requested item, uploads fixed to the requested type, no general upload box; new <b>Ownership statement</b> request type (party screening on); trade documents only while trade compliance is on. <b>Delete user</b> for admins. User Management description moved under an ⓘ icon.</td></tr>
+  <tr><td>1.25.0</td><td>9 Dec 2026</td><td>Applies to app 1.25.0. <b>Filters:</b> drop-downs in use turn blue with a count, the search box turns blue and has an X (Esc also clears it), and a <b>Filtering by</b> line with removable chips and <b>Clear all</b> appears while a list is filtered (Dashboard, Suppliers, Regulatory data, Audit log). <b>Requires attention:</b> a Supplier or customer column, plain-language issue wording with the file name, date and year, one item per incoming CMRT, smelter flags matched to their exact file, and Group by Priority or Supplier. <b>Suppliers:</b> Sort by and Group by; supplier groups are rows with rolled-up totals that open as a tree, start closed, and count as one row for paging. New sections: Filtering and clearing; Sorting, grouping and supplier groups. No database change.</td></tr>
   <tr><td>1.24.3</td><td>9 Dec 2026</td><td>Applies to app 1.24.3. The Suppliers list and Dashboard no longer count smelters you have already decided on (database part 19), so they agree with the supplier page. The supplier page Next step now mentions a CMRT accepted with gaps.</td></tr>
   <tr><td>1.24.2</td><td>9 Dec 2026</td><td>Applies to app 1.24.2. Regulatory data shows the issue date beside the current CMRT template version. No database change.</td></tr>
   <tr><td>1.24.1</td><td>9 Dec 2026</td><td>Applies to app 1.24.1. The template version and release date are now read from the last row of the Revision sheet in the CMRT template, instead of the form's own "1.0". No database change.</td></tr>
@@ -722,7 +792,7 @@ MLN-1234,EAR,7A994,9031.80.8085,US,supplier_stated,Per supplier classification l
   <tr><td>1.1.0</td><td>22 Oct 2026</td><td>Adds end user statements (online signing or upload), the order file (checklist, licence determination, government-contract flags, download), shipment-check levels and the Rules tab (renamed from Destinations), new document types, and database part 10. Documents the starting assumptions.</td></tr>
   <tr><td>1.0.0</td><td>16 Oct 2026</td><td>First versioned release. Covers the app through the trade compliance and screening speed updates (database parts 1–9). The app, portal and this guide are versioned separately; each increases with every revision.</td></tr>
 </table>
-<p style="color:var(--muted);font-size:.9rem;margin-top:24px">Conformality user guide v1.24.3</p>
+<p style="color:var(--muted);font-size:.9rem;margin-top:24px">Conformality user guide v1.26.0</p>
 </main>
 </div>
 </body>
