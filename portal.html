@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="robots" content="noindex,nofollow">
-<meta name="version" content="1.1.2">
+<meta name="version" content="1.2.0">
 <title>Supplier Compliance Portal</title>
 <link rel="icon" href="./favicon.svg" type="image/svg+xml">
 <link rel="icon" href="./favicon.ico" sizes="48x48">
@@ -20,18 +20,21 @@
 
 <script>
 // ---- VERSION: increase with every revision ----
-// 1.1.2  The ownership and parent companies section is hidden for now (suppliers only see requests and upload). The code is kept, switched off by SHOW_OWNERSHIP.
+// 1.2.0  Due dates no longer show one day early in time zones west of UTC.
+//        Suppliers see only what was requested: one tab per open request, each upload fixed to the requested document type, and no general
+//        upload box. An ownership statement form appears only when one was requested (and party screening is on). Trade compliance
+//        documents appear only while trade compliance is on (checked by the database, part 20).
+// 1.1.2  The ownership and parent companies section is hidden for now (suppliers only see requests and upload).
 // 1.1.1  Added the favicon and home-screen icons.
 // 1.1.0  Customers can read and sign an end user statement (new link type).
 // 1.0.0  First versioned release.
-const PORTAL_VERSION = '1.1.2';
+const PORTAL_VERSION = '1.2.0';
 // ---- CONFIG: same Supabase values as the internal app ------------------------
-const SHOW_OWNERSHIP = false;   // set to true to show the ownership and parent companies section again
 const CFG = { url: 'https://lkufvkqwkzsdfzempnos.supabase.co', key: 'sb_publishable_cmqTBziOxl4Gy-QCQya6zQ_bTxVsPoT' };
 // -------------------------------------------------------------------------------
 const $ = (s) => document.querySelector(s);
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-const fmt = (d) => d ? new Date(d).toLocaleDateString(undefined,{year:'numeric',month:'short',day:'numeric'}) : '';
+const fmt = (d) => d ? new Date(/^\d{4}-\d{2}-\d{2}$/.test(d) ? d + 'T00:00:00' : d).toLocaleDateString(undefined,{year:'numeric',month:'short',day:'numeric'}) : '';   // a plain date is a calendar day, not midnight UTC
 const token = new URLSearchParams(location.search).get('token');
 const REASONS = {
   invalid: 'This link is not valid. Please check that you copied the whole link, or ask your contact for a new one.',
@@ -43,54 +46,86 @@ const REASONS = {
   unknown_request: 'That request is not available for this link.',
   upload_slot_invalid: 'The upload session expired. Please try again.',
   bad_fingerprint: 'Could not verify the file. Please try again.',
-  document_type_not_allowed: 'That document type cannot be uploaded here.',
+  document_type_not_allowed: 'That document cannot be uploaded for this request.',
   file_not_uploaded: 'The file did not finish uploading. Please try again.'
 };
-let sb, P, info, rows = [], results = [], doneRequests = new Set(), ownershipDone = null, busy = false;
+const why = (data, error, fallback) => REASONS[data?.reason] || REASONS[String(error?.message || '').trim()] || (/document_type_not_allowed/.test(error?.message || '') ? REASONS.document_type_not_allowed : '') || error?.message || fallback;
+let sb, P, info, reqs = [], tab = null, rows = [], results = {}, doneRequests = new Set(), ownershipDone = null, busy = false;
 
 const card = (inner) => `<section class="rounded-2xl bg-white border border-slate-200 shadow-sm p-6 mb-6">${inner}</section>`;
 const h2 = (t, sub = '') => `<h2 class="text-lg font-semibold">${t}</h2>${sub ? `<p class="text-sm text-slate-500 mt-1">${sub}</p>` : ''}`;
 const inp = 'w-full rounded-lg border border-slate-300 p-2 text-sm focus:outline-none focus:ring-2 focus:ring-slate-400';
+const ICON = { upload: '<path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4M17 8l-5-5-5 5M12 3v12"/>', file: '<path d="M14.5 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7.5L14.5 2z"/><path d="M14 2v6h6"/>', building: '<rect x="4" y="2" width="16" height="20" rx="2"/><path d="M9 22v-4h6v4M8 6h.01M16 6h.01M12 6h.01M12 10h.01M12 14h.01M16 10h.01M16 14h.01M8 10h.01M8 14h.01"/>', check: '<path d="M20 6 9 17l-5-5"/>' };
+const ico = (n, c = 'h-4 w-4') => `<svg class="${c} shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICON[n] || ''}</svg>`;
 
 function errorScreen(reason) {
   $('#app').innerHTML = card(`<div class="text-center py-6"><div class="mx-auto h-12 w-12 rounded-full bg-red-100 text-red-600 grid place-items-center text-xl font-bold">!</div>
     <h1 class="mt-4 text-xl font-semibold">We could not open this page</h1><p class="mt-2 text-slate-600">${esc(REASONS[reason] || 'Something went wrong. Please try again later.')}</p></div>`);
 }
 
+// ---- which requests become tabs -------------------------------------------------
+// A request is an ownership form when its type is ownership_statement; otherwise it is an upload of the requested document type.
+// Older databases (before part 20) send no "kind", "features" or type names, so they are worked out here.
+function prepare(data) {
+  const feat = data.features || { trade: true, screening: true }, names = new Map((data.doc_types || []).map((d) => [d.code, d.name]));
+  return (data.requests || []).map((r) => ({ ...r, kind: r.kind || (r.doc_type === 'ownership_statement' ? 'ownership' : 'upload'), typeName: r.doc_type_name || names.get(r.doc_type) || '' }))
+    .filter((r) => r.kind !== 'ownership' || feat.screening !== false);
+}
+const tabLabel = (r) => r.kind === 'ownership' ? 'Ownership statement' : r.doc_type === 'cmrt' ? 'Conflict minerals (CMRT)' : (r.typeName || r.subject).replace(/\s*\(.*\)$/, '');
+const isDone = (r) => doneRequests.has(r.id) || (r.kind === 'ownership' && ownershipDone);
+
 // ---- page ----------------------------------------------------------------------
 function render() {
-  const open = info.requests.filter((r) => !doneRequests.has(r.id));
-  $('#app').innerHTML = `
-  <div class="mb-6"><div class="text-sm text-slate-500">${esc(info.issuer)}</div>
+  const head = `<div class="mb-6"><div class="text-sm text-slate-500">${esc(info.issuer)}</div>
     <h1 class="text-2xl font-semibold tracking-tight">Hello ${esc(info.contact.name || '')}</h1>
-    <p class="text-slate-600">Supplier compliance portal for <b>${esc(info.party.name)}</b>. This private link expires ${fmt(info.expires_at)}.</p></div>
+    <p class="text-slate-600">Compliance portal for <b>${esc(info.party.name)}</b>. This private link expires ${fmt(info.expires_at)}.</p></div>`;
+  const foot = `<p class="text-xs text-slate-400 text-center">Your visit and submissions are recorded for compliance purposes.<br>Portal v${PORTAL_VERSION}</p>`;
+  if (!reqs.length) {
+    $('#app').innerHTML = head + card(`${h2('Nothing is needed from you right now')}<p class="mt-2 text-sm text-slate-600">There are no open requests on this link. If you were asked for something, please ask your contact for a new link.</p>`) + foot;
+    return;
+  }
+  if (!reqs.some((r) => r.id === tab)) tab = (reqs.find((r) => !isDone(r)) || reqs[0]).id;
+  const r = reqs.find((x) => x.id === tab), left = reqs.filter((x) => !isDone(x)).length;
+  const tabs = reqs.length > 1 || !info.single_request ? `<div role="tablist" aria-label="Requests" class="mb-4 flex gap-1 overflow-x-auto border-b border-slate-200">${reqs.map((x) => `<button role="tab" data-a="tab" data-id="${x.id}" aria-selected="${x.id === tab}" class="inline-flex shrink-0 items-center gap-1.5 border-b-2 -mb-px px-3 py-2 text-sm font-medium ${x.id === tab ? 'border-slate-900 text-slate-900' : 'border-transparent text-slate-500 hover:text-slate-900'}">${isDone(x) ? `<span class="text-emerald-600">${ico('check')}</span>` : ico(x.kind === 'ownership' ? 'building' : 'file')}${esc(tabLabel(x))}</button>`).join('')}</div>` : '';
+  const status = `<p class="mb-3 text-sm ${left ? 'text-slate-600' : 'text-emerald-700'}">${left ? `${reqs.length === 1 ? 'We need one item from you.' : `We need ${reqs.length} items from you; ${left} still open.`}` : 'Everything we asked for has been received. Thank you.'}</p>`;
+  $('#app').innerHTML = head + status + tabs + (r.kind === 'ownership' ? ownershipHtml(r) : uploadHtml(r)) + foot;
+  wireUpload();
+}
 
-  ${card(`${h2('What we need from you')}
-    ${open.length ? `<ul class="mt-3 divide-y divide-slate-100">${open.map((r) => `<li class="py-2.5"><div class="font-medium">${esc(r.subject)}</div>
-      <div class="text-sm text-slate-500 whitespace-pre-line">${esc(r.message || '')}${r.due_on ? ` Due ${fmt(r.due_on)}.` : ''}</div></li>`).join('')}</ul>`
-      : '<p class="mt-3 text-sm text-slate-500">There are no open requests right now. You can still send us documents below.</p>'}`)}
-
-  ${card(`${h2('Upload documents', 'Reports, declarations, certificates, datasheets. Up to 50 MB per file.')}
+function reqIntro(r) {
+  return `${h2(esc(r.subject), r.typeName && r.kind !== 'ownership' ? `Document: ${esc(r.typeName)}` : '')}
+    ${r.message ? `<div class="mt-3 rounded-lg bg-slate-50 border border-slate-200 p-3 text-sm text-slate-700 whitespace-pre-line">${esc(r.message)}</div>` : ''}
+    ${r.due_on ? `<p class="mt-2 text-sm text-slate-600">Due ${fmt(r.due_on)}.</p>` : ''}`;
+}
+function uploadHtml(r) {
+  const list = results[r.id] || [];
+  const typeKnown = r.doc_type && (info.doc_types || []).some((d) => d.code === r.doc_type);
+  return card(`${reqIntro(r)}
+    ${isDone(r) ? `<p class="mt-4 inline-flex items-center gap-2 rounded-lg bg-emerald-50 px-3 py-2 text-sm text-emerald-800">${ico('check')}Received. Thank you. You can upload another file below if something was missing.</p>` : ''}
     <div class="grid sm:grid-cols-2 gap-3 mt-4">
-      <label class="text-sm">Related request<select id="upReq" data-change="reqPick" class="${inp} mt-1"><option value="">General upload</option>${open.map((r) => `<option value="${r.id}" data-dt="${esc(r.doc_type || '')}">${esc(r.subject)}</option>`).join('')}</select></label>
-      <label class="text-sm">Document type<select id="upType" class="${inp} mt-1">${info.doc_types.map((d) => `<option value="${esc(d.code)}">${esc(d.name)}</option>`).join('')}</select></label>
+      ${typeKnown || r.doc_type ? '' : `<label class="text-sm sm:col-span-2">Document type<select id="upType" class="${inp} mt-1">${(info.doc_types || []).map((d) => `<option value="${esc(d.code)}">${esc(d.name)}</option>`).join('')}</select></label>`}
       <label class="text-sm">Date on document (optional)<input id="upDate" type="date" class="${inp} mt-1"></label>
       <label class="text-sm">Note (optional)<input id="upNote" maxlength="300" class="${inp} mt-1"></label>
     </div>
     <label id="drop" class="mt-4 block rounded-xl border-2 border-dashed border-slate-300 p-8 text-center cursor-pointer hover:bg-slate-50">
-      <div class="font-medium">Drag files here or click to choose</div><div class="text-xs text-slate-500 mt-1">PDF, Excel, Word, CSV or images</div>
-      <input id="files" type="file" multiple class="hidden"></label>
-    <ul id="uploads" class="mt-3 space-y-1.5 text-sm">${results.map((r) => `<li class="flex gap-2 ${r.ok ? 'text-emerald-700' : r.ok === false ? 'text-red-600' : 'text-slate-500'}"><span>${r.ok ? '✓' : r.ok === false ? '✕' : '…'}</span><span class="truncate">${esc(r.name)}</span><span class="ml-auto shrink-0">${esc(r.msg)}</span></li>`).join('')}</ul>`)}
+      <div class="inline-flex items-center gap-2 font-medium">${ico('upload', 'h-5 w-5')}${r.doc_type === 'cmrt' ? 'Drag your CMRT here or click to choose' : 'Drag your file here or click to choose'}</div>
+      <div class="text-xs text-slate-500 mt-1">${r.doc_type ? `Uploaded as: ${esc(r.typeName || r.doc_type)} · ` : ''}${r.doc_type === 'cmrt' ? 'Excel' : 'PDF, Excel, Word, CSV or images'}, up to 50 MB</div>
+      <input id="files" type="file" multiple class="hidden" ${r.doc_type === 'cmrt' ? 'accept=".xlsx,.xls,.xlsm"' : ''}></label>
+    <ul id="uploads" class="mt-3 space-y-1.5 text-sm">${listHtml(list)}</ul>`);
+}
+const listHtml = (list) => list.map((x) => `<li class="flex gap-2 ${x.ok ? 'text-emerald-700' : x.ok === false ? 'text-red-600' : 'text-slate-500'}"><span>${x.ok ? '✓' : x.ok === false ? '✕' : '…'}</span><span class="truncate">${esc(x.name)}</span><span class="ml-auto shrink-0">${esc(x.msg)}</span></li>`).join('');
 
-  ${!SHOW_OWNERSHIP ? '' : ownershipDone ? card(`${h2('Ownership statement')}<p class="mt-3 text-emerald-700 text-sm">✓ Thank you. Your ownership statement was received on ${fmt(ownershipDone)} and is awaiting review.</p>`) : card(`
-    ${h2('Ownership and parent companies', `Please list every parent company and every owner holding ${esc(info.config.ownership_min_percent)}% or more, direct or indirect. This helps us meet sanctions and export-control requirements.`)}
+function ownershipHtml(r) {
+  if (ownershipDone) return card(`${reqIntro(r)}<p class="mt-4 inline-flex items-center gap-2 rounded-lg bg-emerald-50 px-3 py-2 text-sm text-emerald-800">${ico('check')}Thank you. Your ownership statement was received on ${fmt(ownershipDone)} and is awaiting review.</p>`);
+  return card(`${reqIntro(r)}
+    <p class="mt-3 text-sm text-slate-600">Please list every parent company and every owner holding ${esc(info.config.ownership_min_percent)}% or more, direct or indirect. This helps us meet sanctions and export-control requirements.</p>
     ${info.last_ownership ? `<p class="mt-2 text-xs text-slate-500">Last statement: ${esc(info.last_ownership.status.replace('_', ' '))}, ${fmt(info.last_ownership.submitted_at)}.</p>` : ''}
     <div class="grid sm:grid-cols-2 gap-3 mt-4">
       <label class="text-sm">Legal company name<input id="owName" value="${esc(info.party.name)}" class="${inp} mt-1"></label>
       <label class="text-sm">Country (2-letter code)<input id="owCountry" maxlength="2" value="${esc(info.party.country || '')}" class="${inp} mt-1 uppercase"></label>
     </div>
     <div class="mt-4 overflow-x-auto"><table class="w-full text-sm"><thead class="text-left text-slate-500"><tr><th class="pb-1 pr-2">Owner or parent name</th><th class="pb-1 pr-2">Type</th><th class="pb-1 pr-2 w-20">Country</th><th class="pb-1 pr-2 w-20">Owns %</th><th class="pb-1 pr-2">Relationship</th><th></th></tr></thead>
-    <tbody id="rowsBody">${rows.map((r, i) => rowHtml(r, i)).join('')}</tbody></table></div>
+    <tbody id="rowsBody">${rows.map((x, i) => rowHtml(x, i)).join('')}</tbody></table></div>
     <div class="mt-2 flex flex-wrap gap-2 items-center"><button data-a="addRow" class="rounded-lg border border-slate-300 px-3 py-1.5 text-sm hover:bg-slate-100">+ Add row</button>
       <label class="rounded-lg border border-slate-300 px-3 py-1.5 text-sm hover:bg-slate-100 cursor-pointer">Import CSV<input id="csv" type="file" accept=".csv" class="hidden"></label>
       <span class="text-xs text-slate-400">CSV columns: name, type, country, percent, relationship</span></div>
@@ -101,9 +136,7 @@ function render() {
     <div class="mt-4 rounded-lg bg-slate-50 border border-slate-200 p-3 text-sm text-slate-600">${esc(info.config.certification_text)}</div>
     <label class="mt-3 flex gap-2 text-sm"><input id="cfOk" type="checkbox" class="mt-0.5"> <span>I agree to the statement above.</span></label>
     <ul id="owErr" class="mt-3 text-sm text-red-600 list-disc pl-5"></ul>
-    <button data-a="submitOwn" class="mt-4 rounded-lg bg-slate-900 text-white px-5 py-2.5 font-medium hover:bg-slate-700">Certify &amp; submit</button>`)}
-  <p class="text-xs text-slate-400 text-center">Your visit and submissions are recorded for compliance purposes.<br>Portal v${PORTAL_VERSION}</p>`;
-  wireUpload();
+    <button data-a="submitOwn" class="mt-4 rounded-lg bg-slate-900 text-white px-5 py-2.5 font-medium hover:bg-slate-700">Certify &amp; submit</button>`);
 }
 
 const rowHtml = (r, i) => `<tr data-i="${i}">
@@ -125,11 +158,12 @@ function syncRows() {
 // ---- upload ----------------------------------------------------------------------
 function wireUpload() {
   const drop = $('#drop'), files = $('#files');
-  if (!drop) return;
-  files.onchange = () => handleFiles([...files.files]);
-  ['dragover', 'dragenter'].forEach((ev) => drop.addEventListener(ev, (e) => { e.preventDefault(); drop.classList.add('bg-slate-100'); }));
-  ['dragleave', 'drop'].forEach((ev) => drop.addEventListener(ev, (e) => { e.preventDefault(); drop.classList.remove('bg-slate-100'); }));
-  drop.addEventListener('drop', (e) => handleFiles([...e.dataTransfer.files]));
+  if (drop) {
+    files.onchange = () => handleFiles([...files.files]);
+    ['dragover', 'dragenter'].forEach((ev) => drop.addEventListener(ev, (e) => { e.preventDefault(); drop.classList.add('bg-slate-100'); }));
+    ['dragleave', 'drop'].forEach((ev) => drop.addEventListener(ev, (e) => { e.preventDefault(); drop.classList.remove('bg-slate-100'); }));
+    drop.addEventListener('drop', (e) => handleFiles([...e.dataTransfer.files]));
+  }
   const csv = $('#csv'); if (csv) csv.onchange = () => importCsv(csv.files[0]);
 }
 
@@ -140,30 +174,29 @@ async function sha256(file) {
 
 async function handleFiles(list) {
   if (busy || !list.length) return;
+  const r = reqs.find((x) => x.id === tab); if (!r) return;
   busy = true;
-  const reqId = $('#upReq').value || null, type = $('#upType').value, date = $('#upDate').value || null, note = $('#upNote').value;
+  const type = r.doc_type || ($('#upType') && $('#upType').value), date = $('#upDate').value || null, note = $('#upNote').value;
+  const out = results[r.id] = results[r.id] || [];
   for (const f of list) {
-    const row = { name: f.name, ok: null, msg: 'Uploading…' }; results.unshift(row); refreshList();
+    const row = { name: f.name, ok: null, msg: 'Uploading…' }; out.unshift(row); refreshList(r.id);
     try {
-      const prep = await P.rpc('supplier_prepare_upload', { p_token: token, p_file_name: f.name, p_size_bytes: f.size, p_request_id: reqId });
-      if (prep.error || !prep.data?.ok) throw new Error(REASONS[prep.data?.reason] || prep.error?.message || 'Could not start upload');
+      const prep = await P.rpc('supplier_prepare_upload', { p_token: token, p_file_name: f.name, p_size_bytes: f.size, p_request_id: r.id });
+      if (prep.error || !prep.data?.ok) throw new Error(why(prep.data, prep.error, 'Could not start upload'));
       const up = await sb.storage.from('compliance-docs').upload(prep.data.path, f, { upsert: false, contentType: f.type || 'application/octet-stream' });
       if (up.error) throw new Error('Upload failed. Please try again.');
       const hash = await sha256(f);
       const sub = await P.rpc('supplier_submit_document', { p_token: token, p_slot_id: prep.data.slot_id, p_doc_type: type, p_title: f.name, p_sha256: hash, p_issued_on: date, p_reporting_year: null, p_notes: note || null });
-      if (sub.error || !sub.data?.ok) throw new Error(REASONS[sub.data?.reason] || sub.error?.message || 'Could not record the file');
+      if (sub.error || !sub.data?.ok) throw new Error(why(sub.data, sub.error, 'Could not record the file'));
       row.ok = true; row.msg = 'Received';
-      if (reqId) doneRequests.add(reqId);
+      doneRequests.add(r.id);
     } catch (e) { row.ok = false; row.msg = e.message; }
-    refreshList();
+    refreshList(r.id);
   }
   busy = false;
-  if (reqId && doneRequests.has(reqId)) { const keep = [...results]; render(); results = keep; refreshList(); }
+  if (doneRequests.has(r.id)) render();
 }
-function refreshList() {
-  const ul = $('#uploads'); if (!ul) return;
-  ul.innerHTML = results.map((r) => `<li class="flex gap-2 ${r.ok ? 'text-emerald-700' : r.ok === false ? 'text-red-600' : 'text-slate-500'}"><span>${r.ok ? '✓' : r.ok === false ? '✕' : '…'}</span><span class="truncate">${esc(r.name)}</span><span class="ml-auto shrink-0">${esc(r.msg)}</span></li>`).join('');
-}
+function refreshList(id) { const ul = $('#uploads'); if (ul && id === tab) ul.innerHTML = listHtml(results[id] || []); }
 
 // ---- ownership -------------------------------------------------------------------
 function splitCsv(line) {
@@ -187,8 +220,7 @@ async function importCsv(file) {
     const rel = g(ix.rel).toLowerCase().replace(/\s+/g, '_');
     rows.push({ name: g(ix.name), kind, country: g(ix.country).toUpperCase(), percent: g(ix.percent).replace('%', ''), relationship: ['owner', 'parent', 'ultimate_owner'].includes(rel) ? rel : 'owner' });
   }
-  const keep = { n: $('#owName').value, c: $('#owCountry').value, none: $('#owNone').checked, a: $('#cfName').value, t: $('#cfTitle').value };
-  render(); $('#owName').value = keep.n; $('#owCountry').value = keep.c; $('#owNone').checked = keep.none; $('#cfName').value = keep.a; $('#cfTitle').value = keep.t;
+  keepRender();
 }
 
 async function submitOwnership() {
@@ -215,25 +247,23 @@ async function submitOwnership() {
     rows: clean.map((r) => ({ name: r.name.trim(), kind: r.kind, country: r.country.trim().toUpperCase(), percent: String(parseFloat(String(r.percent).replace('%', ''))), relationship: r.relationship }))
   };
   const { data, error } = await P.rpc('supplier_submit_ownership', { p_token: token, p_payload: payload });
-  if (error || !data?.ok) { ul.innerHTML = (data?.errors || [REASONS[data?.reason] || error?.message || 'Could not submit']).map((e) => `<li>${esc(e)}</li>`).join(''); return; }
+  if (error || !data?.ok) { ul.innerHTML = (data?.errors || [why(data, error, 'Could not submit')]).map((e) => `<li>${esc(e)}</li>`).join(''); return; }
   ownershipDone = new Date().toISOString(); render();
 }
 
 document.addEventListener('click', (e) => {
   const b = e.target.closest('[data-a]'); if (!b) return;
+  if (b.dataset.a === 'tab') { if (!busy) { if ($('#rowsBody')) syncRows(); tab = b.dataset.id; render(); } }
   if (b.dataset.a === 'addRow') { syncRows(); rows.push(blank()); keepRender(); }
   if (b.dataset.a === 'delRow') { syncRows(); rows.splice(+b.dataset.i, 1); keepRender(); }
   if (b.dataset.a === 'submitOwn') submitOwnership();
   if (b.dataset.a === 'signEus') signEus();
 });
 function keepRender() {
-  const v = ['owName', 'owCountry', 'cfName', 'cfTitle'].map((id) => $('#' + id).value), none = $('#owNone').checked, ok = $('#cfOk').checked;
+  const ids = ['owName', 'owCountry', 'cfName', 'cfTitle'], v = ids.map((id) => $('#' + id)?.value), none = $('#owNone')?.checked, ok = $('#cfOk')?.checked;
   render();
-  ['owName', 'owCountry', 'cfName', 'cfTitle'].forEach((id, i) => { $('#' + id).value = v[i]; }); $('#owNone').checked = none; $('#cfOk').checked = ok;
+  ids.forEach((id, i) => { if ($('#' + id) && v[i] != null) $('#' + id).value = v[i]; }); if ($('#owNone')) $('#owNone').checked = !!none; if ($('#cfOk')) $('#cfOk').checked = !!ok;
 }
-document.addEventListener('change', (e) => {
-  if (e.target.id === 'upReq') { const dt = e.target.selectedOptions[0]?.dataset.dt; if (dt && [...$('#upType').options].some((o) => o.value === dt)) $('#upType').value = dt; }
-});
 
 
 // ---- end user statement (customers) ----------------------------------------------------
@@ -299,7 +329,7 @@ async function signEus() {
   const { data, error } = await P.rpc('supplier_open', { p_token: token });
   if (error) return errorScreen('');
   if (!data.ok) return errorScreen(data.reason);
-  info = data; rows = [blank(), blank()]; render();
+  info = data; reqs = prepare(data); rows = [blank(), blank()]; render();
 })();
 </script>
 </body>
